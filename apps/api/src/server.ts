@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
 import { checkRedisConnection, createRedisClient } from './redis.js';
+import { attachWsEcho } from './ws.js';
 
 function startServer(): void {
   loadDotEnv();
@@ -26,15 +27,19 @@ function startServer(): void {
   });
 
   const server = http.createServer(app);
+  const wsEcho = attachWsEcho(server);
+
   server.listen(env.PORT, env.HOST, () => {
     console.info(`Krikbuzz API listening on http://${env.HOST}:${String(env.PORT)}`);
   });
 
   const shutdown = (signal: string): void => {
     console.info(`Received ${signal}, shutting down gracefully...`);
-    server.close(() => {
-      void Promise.allSettled([pool.end(), redis.quit()]).finally(() => {
-        process.exit(0);
+    void wsEcho.close().finally(() => {
+      server.close(() => {
+        void Promise.allSettled([pool.end(), redis.quit()]).finally(() => {
+          process.exit(0);
+        });
       });
     });
   };
