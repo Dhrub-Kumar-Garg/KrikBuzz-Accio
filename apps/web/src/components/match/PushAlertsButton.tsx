@@ -286,7 +286,7 @@ export function PushAlertsButton() {
         </span>
       ) : null}
       {error ? (
-        <span role="alert" style={{ fontSize: '11px', color: 'var(--red)' }}>
+        <span role="alert" style={{ fontSize: '11px', color: 'var(--red-text)' }}>
           {error}
         </span>
       ) : null}

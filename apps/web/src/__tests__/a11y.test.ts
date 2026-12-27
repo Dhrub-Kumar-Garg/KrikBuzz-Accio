@@ -229,4 +229,24 @@ describe('buildMatchAnnouncement', () => {
     expect(overEndAndWicket.text).toContain('Wicket. Rohan Deshmukh, lbw.');
     expect(overEndAndWicket.text).toContain('End of over 1. 8 runs in the over.');
   });
+
+  it('keeps WCAG 2.1 AA contrast (>= 4.5:1) across all dark mode token pairs', () => {
+    const pairs: [string, string, string][] = [
+      ['ink on bg', '#f0f0ea', '#0f1210'],
+      ['ink on surface', '#f0f0ea', '#171a18'],
+      ['secondary on bg', '#a7aea8', '#0f1210'],
+      ['secondary on surface', '#a7aea8', '#171a18'],
+      ['secondary on subtle', '#a7aea8', '#1f2421'],
+      ['green-text on surface', '#56c988', '#171a18'],
+      ['green-text on green-tint', '#56c988', '#13281d'],
+      ['red-text on surface', '#f27878', '#171a18'],
+      ['red-text on red-tint', '#f27878', '#2d1616'],
+      ['white on green-fill', '#ffffff', '#16834a'],
+      ['white on red-fill', '#ffffff', '#c92a2a'],
+      ['board fg on board bg', '#f0f0ea', '#141815'],
+    ];
+    for (const [label, fg, bg] of pairs) {
+      expect(contrastRatio(fg, bg), `${label} contrast`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, Inter } from 'next/font/google';
+import Script from 'next/script';
 import type { ReactNode } from 'react';
 import { ServiceWorkerManager } from '@/components/pwa/ServiceWorkerManager';
 import { AuthProvider } from '@/providers/AuthProvider';
 import './globals.css';
+
+const THEME_INIT_SCRIPT =
+  "(function(){try{var t=localStorage.getItem('krikbuzz.theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.dataset.theme=t;}catch(e){}})();";
 
 const inter = Inter({
   subsets: ['latin'],
@@ -43,8 +47,15 @@ interface RootLayoutProps {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="en" className={`${inter.variable} ${ibmPlexMono.variable}`}>
+    <html
+      lang="en"
+      className={`${inter.variable} ${ibmPlexMono.variable}`}
+      suppressHydrationWarning
+    >
       <body>
+        <Script id="krikbuzz-theme-init" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
         <AuthProvider>{children}</AuthProvider>
         <ServiceWorkerManager />
       </body>

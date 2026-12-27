@@ -17,6 +17,7 @@ import { PredictionsPanel } from './PredictionsPanel';
 import { PushAlertsButton } from './PushAlertsButton';
 import { Scoreboard } from './Scoreboard';
 import { ScorecardPanel } from './ScorecardPanel';
+import { ThemeToggle } from './ThemeToggle';
 import { UnderTheHoodDrawer } from './UnderTheHoodDrawer';
 
 const LEFT_TABS: readonly TabItem[] = [
@@ -93,6 +94,7 @@ function MatchCentreWorkspace() {
           Krikbuzz Live
         </Link>
         <div className="mc-topbar-actions">
+          <ThemeToggle />
           <UnderTheHoodDrawer />
           <AuthBar />
         </div>

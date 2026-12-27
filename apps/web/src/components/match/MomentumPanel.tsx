@@ -99,7 +99,7 @@ export function MomentumPanel() {
         <span className="kb-legend-item">
           <span
             className="kb-legend-swatch"
-            style={{ backgroundColor: '#16834A' }}
+            style={{ backgroundColor: 'var(--green-fill)' }}
             aria-hidden="true"
           />
           Inn 1 ({inn1Label})
@@ -107,7 +107,7 @@ export function MomentumPanel() {
         <span className="kb-legend-item">
           <span
             className="kb-legend-swatch"
-            style={{ backgroundColor: '#171A18' }}
+            style={{ backgroundColor: 'var(--ink)' }}
             aria-hidden="true"
           />
           Inn 2 ({inn2Label})
@@ -115,7 +115,7 @@ export function MomentumPanel() {
         <span className="kb-legend-item">
           <span
             className="kb-legend-dot"
-            style={{ backgroundColor: '#C92A2A' }}
+            style={{ backgroundColor: 'var(--red)' }}
             aria-hidden="true"
           />
           Wicket
@@ -142,7 +142,7 @@ export function MomentumPanel() {
                     y1={y}
                     x2={svgWidth - 8}
                     y2={y}
-                    stroke={tick === 0 ? '#B8B8AE' : '#D8D8D0'}
+                    stroke={tick === 0 ? 'var(--border-strong)' : 'var(--border)'}
                     strokeWidth={1}
                     strokeDasharray={tick === 0 ? undefined : '2 3'}
                   />
@@ -151,7 +151,7 @@ export function MomentumPanel() {
                     y={y + 3}
                     textAnchor="end"
                     fontSize={10}
-                    fill="#525854"
+                    fill="var(--ink-secondary)"
                     fontFamily="var(--font-mono)"
                   >
                     {tick}
@@ -177,7 +177,14 @@ export function MomentumPanel() {
                 <g key={row.over}>
                   {row.inn1Runs !== null ? (
                     <g>
-                      <rect x={gx} y={y1} width={barWidth} height={h1} rx={1} fill="#16834A">
+                      <rect
+                        x={gx}
+                        y={y1}
+                        width={barWidth}
+                        height={h1}
+                        rx={1}
+                        fill="var(--green-fill)"
+                      >
                         <title>
                           Over {row.over} Innings 1: {row.inn1Runs} runs
                           {row.inn1Wickets > 0 ? `, ${String(row.inn1Wickets)} wkt` : ''}
@@ -189,7 +196,7 @@ export function MomentumPanel() {
                             cx={gx + barWidth / 2}
                             cy={Math.max(9, y1 - 8)}
                             r={4}
-                            fill="#C92A2A"
+                            fill="var(--red)"
                           />
                           {row.inn1Wickets > 1 ? (
                             <text
@@ -217,7 +224,7 @@ export function MomentumPanel() {
                         width={barWidth}
                         height={h2}
                         rx={1}
-                        fill="#171A18"
+                        fill="var(--ink)"
                       >
                         <title>
                           Over {row.over} Innings 2: {row.inn2Runs} runs
@@ -230,7 +237,7 @@ export function MomentumPanel() {
                             cx={gx + barWidth + barGap + barWidth / 2}
                             cy={Math.max(9, y2 - 8)}
                             r={4}
-                            fill="#C92A2A"
+                            fill="var(--red)"
                           />
                           {row.inn2Wickets > 1 ? (
                             <text
@@ -255,7 +262,7 @@ export function MomentumPanel() {
                     y={padTop + chartHeight + 16}
                     textAnchor="middle"
                     fontSize={10}
-                    fill="#525854"
+                    fill="var(--ink-secondary)"
                     fontFamily="var(--font-mono)"
                   >
                     Ov {row.over}
@@ -296,7 +303,7 @@ export function MomentumPanel() {
                 </td>
                 <td
                   className="is-num"
-                  style={{ color: row.inn1Wickets > 0 ? 'var(--red)' : undefined }}
+                  style={{ color: row.inn1Wickets > 0 ? 'var(--red-text)' : undefined }}
                 >
                   {row.inn1Runs !== null ? row.inn1Wickets : '—'}
                 </td>
@@ -305,7 +312,7 @@ export function MomentumPanel() {
                 </td>
                 <td
                   className="is-num"
-                  style={{ color: row.inn2Wickets > 0 ? 'var(--red)' : undefined }}
+                  style={{ color: row.inn2Wickets > 0 ? 'var(--red-text)' : undefined }}
                 >
                   {row.inn2Runs !== null ? row.inn2Wickets : '—'}
                 </td>

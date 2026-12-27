@@ -211,7 +211,7 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
                     <p className="kb-comm-text">{ball.commentary ?? formatBallSummaryLine(ball)}</p>
                     <div className="kb-comm-meta">
                       {ball.isWicket ? (
-                        <strong style={{ color: 'var(--red)' }}>
+                        <strong style={{ color: 'var(--red-text)' }}>
                           WICKET · {ball.dismissedBatter ?? ball.batter}
                         </strong>
                       ) : null}

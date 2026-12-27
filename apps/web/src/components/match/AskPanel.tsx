@@ -380,7 +380,7 @@ export function AskPanel() {
         ) : null}
 
         {listening ? (
-          <p className="font-mono" style={{ fontSize: '11px', color: 'var(--red)' }}>
+          <p className="font-mono" style={{ fontSize: '11px', color: 'var(--red-text)' }}>
             Listening ({activeLangLabel})… review transcript below before sending.
           </p>
         ) : null}
