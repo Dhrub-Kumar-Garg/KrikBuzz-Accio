@@ -9,6 +9,7 @@ import { AskPanel } from './AskPanel';
 import { AuthBar } from './AuthBar';
 import { ChatPanel } from './ChatPanel';
 import { CommentaryPanel } from './CommentaryPanel';
+import { KeepScreenOnToggle } from './KeepScreenOnToggle';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { MatchAnnouncer } from './MatchAnnouncer';
 import { MatchRewindBar } from './MatchRewindBar';
@@ -161,7 +162,17 @@ function MatchCentreWorkspace() {
                 <span className="kb-section-meta">Chat and charts paused to save data.</span>
               )}
             </div>
-            {!lowDataMode ? <PushAlertsButton /> : null}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 'var(--space-2)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <KeepScreenOnToggle />
+              {!lowDataMode ? <PushAlertsButton /> : null}
+            </div>
           </div>
 
           {!lowDataMode ? <MatchRewindBar /> : null}
