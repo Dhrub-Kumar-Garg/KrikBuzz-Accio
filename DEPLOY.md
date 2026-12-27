@@ -106,7 +106,7 @@ CHAT_RATE_LIMIT_WINDOW_SECONDS=10
 
 LLM_PROVIDER=gemini
 LLM_API_KEY=REPLACE_WITH_REAL_KEY
-LLM_MODEL=gemini-2.0-flash
+LLM_MODEL=gemini-3.1-flash-lite
 LLM_TIMEOUT_MS=10000
 
 # Optional Web Push (generate via: npx web-push generate-vapid-keys)
