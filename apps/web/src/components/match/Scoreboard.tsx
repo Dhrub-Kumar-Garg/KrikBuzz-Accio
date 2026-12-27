@@ -10,6 +10,7 @@ import {
   type CelebrationEvent,
   type CelebrationKind,
 } from '@/lib/celebrations';
+import { playCelebrationSound, unlockCelebrationAudio } from '@/lib/celebrationSound';
 import {
   canBowlNextBall,
   formatChipAriaLabel,
@@ -142,6 +143,21 @@ export function Scoreboard() {
   }, []);
 
   useEffect(() => {
+    if (lowDataMode || !effectsEnabled) {
+      return;
+    }
+    const handleUnlock = (): void => {
+      unlockCelebrationAudio();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { passive: true });
+    window.addEventListener('keydown', handleUnlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, [lowDataMode, effectsEnabled]);
+
+  useEffect(() => {
     if (!lowDataMode && effectsEnabled) {
       return;
     }
@@ -181,6 +197,7 @@ export function Scoreboard() {
     confettiRef.current?.reset();
     celebrationSeqRef.current = event.seq;
     setCelebration(event);
+    playCelebrationSound(event.kind);
 
     if (event.useConfetti) {
       const targetSeq = event.seq;

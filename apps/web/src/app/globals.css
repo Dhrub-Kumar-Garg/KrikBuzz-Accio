@@ -1285,6 +1285,32 @@ a:hover {
   border-bottom: var(--hairline);
 }
 
+.kb-comm-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.kb-comm-toolbar-left,
+.kb-comm-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.kb-comm-voice-select {
+  height: 28px;
+  padding: 0 var(--space-2);
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
 .kb-comm-row {
   display: grid;
   grid-template-columns: 44px 36px minmax(0, 1fr);

@@ -119,13 +119,29 @@ export function mapSpeechErrorToMessage(errorCode: string): string | null {
   }
 }
 
-export function speakText(text: string, lang: VoiceLanguageCode, onEnd?: () => void): boolean {
+export interface SpeakTextOptions {
+  rate?: number;
+  pitch?: number;
+}
+
+export function speakText(
+  text: string,
+  lang: VoiceLanguageCode,
+  onEnd?: () => void,
+  options?: SpeakTextOptions,
+): boolean {
   if (typeof window === 'undefined' || !isSpeechSynthesisSupported()) {
     return false;
   }
   window.speechSynthesis.cancel();
   const utterance = new window.SpeechSynthesisUtterance(text);
   utterance.lang = lang;
+  if (options?.rate !== undefined) {
+    utterance.rate = options.rate;
+  }
+  if (options?.pitch !== undefined) {
+    utterance.pitch = options.pitch;
+  }
   utterance.onend = () => {
     onEnd?.();
   };

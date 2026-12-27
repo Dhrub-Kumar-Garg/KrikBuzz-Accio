@@ -1,5 +1,8 @@
 export const LOW_DATA_STORAGE_KEY = 'krikbuzz.lowData';
 export const EFFECTS_STORAGE_KEY = 'krikbuzz.effects';
+export const VOICE_LANG_STORAGE_KEY = 'krikbuzz.voiceLang';
+
+export type StoredVoiceLang = 'en-IN' | 'hi-IN';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -56,6 +59,33 @@ export function writeEffectsPreference(
   }
   try {
     storage.setItem(EFFECTS_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+export function readVoiceLangPreference(
+  storage: KeyValueStorage | null = getStorage(),
+): StoredVoiceLang {
+  if (!storage) {
+    return 'en-IN';
+  }
+  try {
+    return storage.getItem(VOICE_LANG_STORAGE_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN';
+  } catch {
+    return 'en-IN';
+  }
+}
+
+export function writeVoiceLangPreference(
+  lang: StoredVoiceLang,
+  storage: KeyValueStorage | null = getStorage(),
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(VOICE_LANG_STORAGE_KEY, lang);
   } catch {
     // Ignore storage quota or private-mode errors.
   }

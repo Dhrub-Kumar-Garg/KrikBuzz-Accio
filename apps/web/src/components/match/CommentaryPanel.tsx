@@ -3,6 +3,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, EmptyState, OutcomeChip, SectionHeader, Skeleton } from '@/components/ui';
 import {
+  buildSpokenCommentaryText,
+  COMMENTARY_VOICE_RATE,
+  COMMENTARY_VOICE_WAIT_MS,
+  createInitialCommentaryVoiceState,
+  evaluateCommentaryVoiceStep,
+  markBallSeenForVoice,
+  resolvePendingCommentaryVoice,
+} from '@/lib/commentaryVoice';
+import {
   computeCommentaryFeedView,
   computeEndOfOverSummaries,
   formatBallLabel,
@@ -10,6 +19,14 @@ import {
   formatBallOutcomeChip,
   formatBallSummaryLine,
 } from '@/lib/matchFormat';
+import { readVoiceLangPreference, writeVoiceLangPreference } from '@/lib/preferences';
+import {
+  isSpeechSynthesisSupported,
+  speakText,
+  stopSpeaking,
+  VOICE_LANGUAGE_OPTIONS,
+  type VoiceLanguageCode,
+} from '@/lib/speech';
 import { useMatch } from '@/providers/MatchProvider';
 import { PanelStatusBanner } from './PanelStatusBanner';
 
@@ -18,12 +35,31 @@ export interface CommentaryPanelProps {
 }
 
 export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
-  const { balls, summaries, tvDelaySeconds, isRewinding, lowDataMode, snapshotLoaded, lastError } =
-    useMatch();
+  const {
+    match,
+    balls,
+    summaries,
+    connectionState,
+    isShowingCachedData,
+    awayCaptureActive,
+    tvDelaySeconds,
+    isRewinding,
+    lowDataMode,
+    snapshotLoaded,
+    lastError,
+  } = useMatch();
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
+  const ballsRef = useRef(balls);
+  const voiceTrackerRef = useRef(createInitialCommentaryVoiceState());
+  const pendingVoiceTimerRef = useRef<number | null>(null);
   const [frozenMaxSeq, setFrozenMaxSeq] = useState<number | null>(null);
   const latestMaxSeqRef = useRef<number>(0);
+
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<VoiceLanguageCode>('en-IN');
+  const [speakingSeq, setSpeakingSeq] = useState<number | null>(null);
 
   const endOfOverBySeq = useMemo(() => computeEndOfOverSummaries(balls), [balls]);
   const feedView = useMemo(
@@ -31,6 +67,161 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
     [balls, frozenMaxSeq],
   );
   latestMaxSeqRef.current = feedView.maxSeq;
+  ballsRef.current = balls;
+
+  useEffect(() => {
+    setTtsSupported(isSpeechSynthesisSupported());
+    setVoiceLang(readVoiceLangPreference());
+    return () => {
+      if (pendingVoiceTimerRef.current !== null) {
+        window.clearTimeout(pendingVoiceTimerRef.current);
+        pendingVoiceTimerRef.current = null;
+      }
+      stopSpeaking();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!lowDataMode && voiceEnabled) {
+      return;
+    }
+    if (pendingVoiceTimerRef.current !== null) {
+      window.clearTimeout(pendingVoiceTimerRef.current);
+      pendingVoiceTimerRef.current = null;
+    }
+    stopSpeaking();
+    setSpeakingSeq(null);
+    if (lowDataMode && voiceEnabled) {
+      setVoiceEnabled(false);
+    }
+  }, [lowDataMode, voiceEnabled]);
+
+  useEffect(() => {
+    const { nextState, action } = evaluateCommentaryVoiceStep(voiceTrackerRef.current, {
+      voiceEnabled,
+      lowDataMode,
+      snapshotLoaded,
+      connectionState,
+      isShowingCachedData,
+      isRewinding,
+      awayCaptureActive,
+      cycle: match?.cycle ?? null,
+      balls,
+    });
+    voiceTrackerRef.current = nextState;
+
+    if (action.type === 'none') {
+      if (nextState.pendingSeq === null && pendingVoiceTimerRef.current !== null) {
+        window.clearTimeout(pendingVoiceTimerRef.current);
+        pendingVoiceTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (action.type === 'speak') {
+      if (pendingVoiceTimerRef.current !== null) {
+        window.clearTimeout(pendingVoiceTimerRef.current);
+        pendingVoiceTimerRef.current = null;
+      }
+      setSpeakingSeq(action.seq);
+      const started = speakText(
+        action.text,
+        voiceLang,
+        () => {
+          setSpeakingSeq((prev) => (prev === action.seq ? null : prev));
+        },
+        { rate: COMMENTARY_VOICE_RATE },
+      );
+      if (!started) {
+        setSpeakingSeq(null);
+      }
+      return;
+    }
+
+    if (pendingVoiceTimerRef.current !== null) {
+      window.clearTimeout(pendingVoiceTimerRef.current);
+    }
+    const targetSeq = action.seq;
+    pendingVoiceTimerRef.current = window.setTimeout(() => {
+      pendingVoiceTimerRef.current = null;
+      const resolved = resolvePendingCommentaryVoice(
+        voiceTrackerRef.current,
+        ballsRef.current,
+        targetSeq,
+      );
+      voiceTrackerRef.current = resolved.nextState;
+      if (resolved.action.type === 'speak') {
+        const speakSeq = resolved.action.seq;
+        setSpeakingSeq(speakSeq);
+        const started = speakText(
+          resolved.action.text,
+          voiceLang,
+          () => {
+            setSpeakingSeq((prev) => (prev === speakSeq ? null : prev));
+          },
+          { rate: COMMENTARY_VOICE_RATE },
+        );
+        if (!started) {
+          setSpeakingSeq(null);
+        }
+      }
+    }, COMMENTARY_VOICE_WAIT_MS);
+  }, [
+    balls,
+    voiceEnabled,
+    voiceLang,
+    lowDataMode,
+    snapshotLoaded,
+    connectionState,
+    isShowingCachedData,
+    isRewinding,
+    awayCaptureActive,
+    match?.cycle,
+  ]);
+
+  const handleToggleVoice = (): void => {
+    if (voiceEnabled) {
+      if (pendingVoiceTimerRef.current !== null) {
+        window.clearTimeout(pendingVoiceTimerRef.current);
+        pendingVoiceTimerRef.current = null;
+      }
+      stopSpeaking();
+      setSpeakingSeq(null);
+      setVoiceEnabled(false);
+      return;
+    }
+
+    const latestBall = balls.length > 0 ? balls[balls.length - 1] : undefined;
+    voiceTrackerRef.current = markBallSeenForVoice(
+      voiceTrackerRef.current,
+      balls,
+      match?.cycle ?? null,
+    );
+    setVoiceEnabled(true);
+
+    // Speak immediately inside the click gesture so mobile browsers unlock speechSynthesis.
+    const introSeq = latestBall?.seq ?? 0;
+    const introText = latestBall
+      ? buildSpokenCommentaryText(latestBall)
+      : 'Voice commentary enabled.';
+    setSpeakingSeq(introSeq);
+    const started = speakText(
+      introText,
+      voiceLang,
+      () => {
+        setSpeakingSeq((prev) => (prev === introSeq ? null : prev));
+      },
+      { rate: COMMENTARY_VOICE_RATE },
+    );
+    if (!started) {
+      setSpeakingSeq(null);
+    }
+  };
+
+  const handleStopSpeaking = (): void => {
+    stopSpeaking();
+    setSpeakingSeq(null);
+  };
 
   useEffect(() => {
     const sentinel = topSentinelRef.current;
@@ -106,6 +297,85 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
         title="Commentary"
         meta={`${String(balls.length)} ball${balls.length === 1 ? '' : 's'} · newest first${metaSuffix}`}
       />
+      {!lowDataMode && ttsSupported ? (
+        <div className="kb-comm-toolbar" role="group" aria-label="Commentary voice controls">
+          <div className="kb-comm-toolbar-left">
+            <Button
+              type="button"
+              variant={voiceEnabled ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={voiceEnabled}
+              onClick={handleToggleVoice}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                {voiceEnabled ? (
+                  <>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </>
+                ) : (
+                  <>
+                    <line x1="22" y1="9" x2="16" y2="15" />
+                    <line x1="16" y1="9" x2="22" y2="15" />
+                  </>
+                )}
+              </svg>
+              {voiceEnabled ? 'Voice mode: ON' : 'Voice mode'}
+            </Button>
+
+            {voiceEnabled ? (
+              <>
+                <label htmlFor="kb-comm-voice-lang" className="sr-only">
+                  Commentary voice language
+                </label>
+                <select
+                  id="kb-comm-voice-lang"
+                  className="kb-comm-voice-select"
+                  value={voiceLang}
+                  onChange={(event) => {
+                    const nextLang: VoiceLanguageCode =
+                      event.target.value === 'hi-IN' ? 'hi-IN' : 'en-IN';
+                    stopSpeaking();
+                    setSpeakingSeq(null);
+                    setVoiceLang(nextLang);
+                    writeVoiceLangPreference(nextLang);
+                  }}
+                >
+                  {VOICE_LANGUAGE_OPTIONS.map((option) => (
+                    <option key={option.code} value={option.code}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+          </div>
+
+          {voiceEnabled && speakingSeq !== null ? (
+            <div className="kb-comm-toolbar-right">
+              <span className="kb-section-meta">
+                {speakingSeq > 0 ? `Speaking #${String(speakingSeq)}` : 'Speaking'}
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={handleStopSpeaking}>
+                Stop
+              </Button>
+            </div>
+          ) : voiceEnabled ? (
+            <span className="kb-section-meta">Waiting for next live ball</span>
+          ) : null}
+        </div>
+      ) : null}
       <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
 
       {feedView.newBallsCount > 0 ? (
