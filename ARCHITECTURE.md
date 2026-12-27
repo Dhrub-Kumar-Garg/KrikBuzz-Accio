@@ -22,7 +22,7 @@ Krikbuzz Live is a real-time cricket match centre engineered around three invari
 
 ## 2. Production Topology
 
-Live deployment: **https://3.111.119.208.sslip.io** on AWS EC2 `t3.medium` (`ap-south-1`, Ubuntu 24.04 LTS, 2 vCPU, 4 GB RAM, 2 GB swap, 30 GB gp3) via `docker-compose.prod.yml`.
+Live deployment: **https://krikbuzz-livee.duckdns.org** on AWS EC2 `t3.medium` (`ap-south-1`, Ubuntu 24.04 LTS, 2 vCPU, 4 GB RAM, 2 GB swap, 30 GB gp3) via `docker-compose.prod.yml`.
 
 ```mermaid
 flowchart LR

@@ -6,7 +6,7 @@ Real-time cricket match centre built with npm workspaces:
 - `apps/api` — Express + `ws` API and WebSocket hub, Redis pub/sub fan-out, Redis leader-locked ball simulator (`demo`, 1 ball every `2.5s`), atomic Lua rate limiters, two-stage chat moderation, grounded AI commentary/intent/innings summary workers, Web Push (VAPID) wicket alerts.
 - `packages/shared` — Shared contracts, Zod schemas, and pure T20 scoring engine.
 
-Live deployment: **https://3.111.119.208.sslip.io** (AWS EC2 `t3.medium`, `ap-south-1`).
+Live deployment: **https://krikbuzz-livee.duckdns.org** (AWS EC2 `t3.medium`, `ap-south-1`).
 
 ---
 
@@ -133,7 +133,7 @@ _(An earlier public 60s run that overlapped with a manual `docker exec` Gemini p
 
 ## Live demo script (walkthrough)
 
-1. **Open match centre** at `https://3.111.119.208.sslip.io` — verify live charcoal scoreboard ticking every `2.5s`, `Commentary` newest-first, `Scorecard` semantic tables, and `Momentum` SVG chart + table toggle.
+1. **Open match centre** at `https://krikbuzz-livee.duckdns.org` — verify live charcoal scoreboard ticking every `2.5s`, `Commentary` newest-first, `Scorecard` semantic tables, and `Momentum` SVG chart + table toggle.
 2. **Show replay & gap guard** — open **Under the hood**, inspect real `lastSeq`, delivery delay, serving instance (`api-1` or `api-2`), and click **Simulate lost network (10s)**. Confirm reconnect catches up with **While you were away** summary and **Jump to #seq** with zero missed balls.
 3. **Auth, predictions & leaderboard** — sign up a fan account (server forces `role: "fan"`), predict the next unstarted over (`0-5`, `6-10`, or `11+`), try a duplicate (`409`), watch the **Fan call** split after lock and live `over_scored` leaderboard update (`10` exact / `3` adjacent / `0` otherwise).
 4. **Fan chat & moderation** — post a normal message (e.g. `"What a class shot!"`, passes), post abuse/obfuscation (blocked `422`, draft preserved), send >5 messages in 10s (`429` inline message).
@@ -175,7 +175,7 @@ Behavior:
 - **Desktop browsers:** Works over HTTPS (or `localhost`). Revoking permission or clearing site data causes `404`/`410`, removing the endpoint server-side.
 - **Development mode:** The service worker registers when `NODE_ENV=production` (or `NEXT_PUBLIC_ENABLE_SW=true`) so Next.js dev HMR assets are never cached stale.
 - **Other Chromium browsers (Brave, forks, in-app WebViews):** Even when online and `Live`, Brave disables Google Push/FCM by default (`Registration failed - push service error`) and browsers without access to Google's cloud speech servers return `SpeechRecognition` `error: "network"`. Use Google Chrome on Android (or Safari Add-to-Home-Screen on iOS).
-- **Real-device verification status (2026-12-27):** Verified working live on **https://3.111.119.208.sslip.io** on a real mobile phone in **Google Chrome**:
+- **Real-device verification status (2026-12-27):** Verified working live on the original HTTPS deployment (since moved to **https://krikbuzz-livee.duckdns.org**) on a real mobile phone in **Google Chrome**:
   - Offline PWA scorecard in airplane mode (**PASS** — shows `Offline, last updated HH:MM`, recovers to `Live` when back online; fixed in `79b1376`).
   - Web Push wicket alerts (**PASS** in Chrome).
   - Voice "Ask the match" over HTTPS (**PASS** in Chrome).
