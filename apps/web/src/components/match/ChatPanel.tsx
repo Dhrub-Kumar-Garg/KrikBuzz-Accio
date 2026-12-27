@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, type SyntheticEvent } from 'react';
-import { Button, EmptyState, SectionHeader, Textarea } from '@/components/ui';
+import { Button, EmptyState, SectionHeader, Skeleton, Textarea } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { formatChatApiError } from '@/lib/panelHelpers';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 function formatShortTime(iso: string): string {
   const date = new Date(iso);
@@ -14,7 +15,8 @@ function formatShortTime(iso: string): string {
 }
 
 export function ChatPanel() {
-  const { match, chatMessages, tvDelaySeconds, upsertChatMessage } = useMatch();
+  const { match, chatMessages, snapshotLoaded, lastError, tvDelaySeconds, upsertChatMessage } =
+    useMatch();
   const { user, token, api, openAuthDialog } = useAuth();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -63,8 +65,20 @@ export function ChatPanel() {
         title="Fan Chat"
         meta={`${String(chatMessages.length)} msgs${tvDelaySeconds > 0 ? ` · Delayed ${String(tvDelaySeconds)}s` : ''}`}
       />
+      <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
 
-      {chatMessages.length === 0 ? (
+      {!snapshotLoaded && chatMessages.length === 0 ? (
+        <div
+          className="kb-panel"
+          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+          aria-busy="true"
+        >
+          <span className="sr-only">Loading chat messages</span>
+          <Skeleton width="45%" height="14px" />
+          <Skeleton width="90%" height="14px" />
+          <Skeleton width="72%" height="14px" />
+        </div>
+      ) : chatMessages.length === 0 ? (
         <EmptyState
           title="No messages yet"
           description="Moderated fan chat appears here in real time."
@@ -73,7 +87,7 @@ export function ChatPanel() {
         <div
           className="kb-chat-list kb-chat-list--dense"
           role="log"
-          aria-live="polite"
+          aria-live="off"
           aria-label="Chat messages"
         >
           {chatMessages.map((msg) => (
@@ -107,9 +121,24 @@ export function ChatPanel() {
           hint={`${String(text.length)}/280 · 5 msgs / 10s`}
         />
         {inlineError ? (
-          <p className="kb-chat-inline-err" role="alert" data-error-code={inlineError.code}>
-            {inlineError.text}
-          </p>
+          <div
+            className="kb-chat-inline-err"
+            role="alert"
+            data-error-code={inlineError.code}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-2)',
+            }}
+          >
+            <span>{inlineError.text}</span>
+            {inlineError.code === 'other' && user ? (
+              <Button type="submit" variant="secondary" size="sm">
+                Retry
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {user ? (
           <Button type="submit" variant="primary" size="sm" loading={sending}>

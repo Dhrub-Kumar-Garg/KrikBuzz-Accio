@@ -1,9 +1,10 @@
 'use client';
 
 import type { InningsScorecard } from '@krikbuzz/shared';
-import { Badge, EmptyState, SectionHeader } from '@/components/ui';
+import { Badge, EmptyState, SectionHeader, Skeleton } from '@/components/ui';
 import { formatRunRate, formatScorecardDismissal } from '@/lib/matchFormat';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 function InningsBlock({ innings }: { innings: InningsScorecard }) {
   const { extras } = innings;
@@ -201,14 +202,35 @@ function InningsBlock({ innings }: { innings: InningsScorecard }) {
 }
 
 export function ScorecardPanel() {
-  const { scorecard, match } = useMatch();
+  const { scorecard, match, snapshotLoaded, lastError } = useMatch();
 
   if (!scorecard || !match) {
     return (
-      <EmptyState
-        title="Loading scorecard"
-        description="Batting and bowling figures appear once the match snapshot loads."
-      />
+      <section
+        aria-label="Full scorecard"
+        style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+      >
+        <SectionHeader title="Scorecard" />
+        <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
+        {snapshotLoaded ? (
+          <EmptyState
+            title="Scorecard unavailable"
+            description="Batting and bowling figures appear once the match snapshot loads."
+          />
+        ) : (
+          <div
+            className="kb-panel"
+            style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+            aria-busy="true"
+          >
+            <span className="sr-only">Loading scorecard</span>
+            <Skeleton width="45%" height="16px" />
+            <Skeleton width="100%" height="20px" />
+            <Skeleton width="100%" height="20px" />
+            <Skeleton width="90%" height="20px" />
+          </div>
+        )}
+      </section>
     );
   }
 
@@ -224,6 +246,7 @@ export function ScorecardPanel() {
         title="Scorecard"
         meta={scorecard.result ? scorecard.result.summary : `Cycle ${String(match.cycle)}`}
       />
+      <PanelStatusBanner />
 
       {innings1 ? (
         <InningsBlock innings={innings1} />

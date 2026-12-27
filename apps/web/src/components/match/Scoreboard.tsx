@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, OutcomeChip, Skeleton } from '@/components/ui';
+import { Button, EmptyState, OutcomeChip, Skeleton } from '@/components/ui';
 import {
   canBowlNextBall,
   formatChipAriaLabel,
@@ -24,6 +24,7 @@ export function Scoreboard() {
     match,
     roster,
     scorecard,
+    snapshotLoaded,
     connectionState,
     lastSeq,
     lastError,
@@ -71,12 +72,44 @@ export function Scoreboard() {
   };
 
   if (!match || !roster || !scorecard) {
+    if (snapshotLoaded) {
+      return (
+        <section className="kb-scoreboard" aria-label="Scoreboard empty">
+          <EmptyState
+            title="Match data unavailable"
+            description="No scoreboard snapshot was returned for this match."
+            action={
+              <Button variant="primary" size="sm" onClick={retryConnection}>
+                Retry
+              </Button>
+            }
+          />
+        </section>
+      );
+    }
     return (
       <section className="kb-scoreboard" aria-label="Scoreboard loading">
         <div className="kb-sb-head">
           <Skeleton width="90px" height="20px" ariaLabel="Loading status" />
           <Skeleton width="120px" height="16px" />
         </div>
+        {lastError ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-2)',
+            }}
+          >
+            <p role="alert" style={{ color: '#ffb3b3', fontSize: '12px' }}>
+              {lastError}
+            </p>
+            <Button variant="secondary" size="sm" onClick={retryConnection}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         <Skeleton width="55%" height="24px" />
         <Skeleton width="42%" height="48px" />
         <div className="kb-sb-rates">
@@ -137,7 +170,7 @@ export function Scoreboard() {
   return (
     <>
       {showMini ? (
-        <div className="kb-mini-score" role="status" aria-live="polite" aria-label="Compact score">
+        <div className="kb-mini-score" role="region" aria-label="Compact score">
           <span className="kb-mini-score-main">
             {battingShort} <FlashValue value={runs} />/<FlashValue value={wickets} tone="red" /> (
             <FlashValue value={overs} />)
@@ -151,7 +184,7 @@ export function Scoreboard() {
       <section ref={boardRef} className="kb-scoreboard" aria-label="Live scoreboard">
         <div className="kb-sb-head">
           <div className="kb-sb-head-left">
-            <span className={statusClass} role="status" aria-live="polite">
+            <span className={statusClass}>
               <span className="kb-status-dot" aria-hidden="true" />
               {STATUS_LABELS[connectionState]}
             </span>
@@ -212,6 +245,7 @@ export function Scoreboard() {
 
           <div
             className="kb-sb-score-line"
+            role="group"
             aria-label={`Score ${String(runs)} for ${String(wickets)} in ${overs} overs`}
           >
             <span className="kb-sb-big-score">
@@ -314,7 +348,7 @@ export function Scoreboard() {
           </div>
         </div>
 
-        <div className="kb-sb-this-over" aria-label="Deliveries in current over">
+        <div className="kb-sb-this-over" role="group" aria-label="Deliveries in current over">
           <span className="kb-sb-rate-label" style={{ marginRight: 'var(--space-1)' }}>
             This over
           </span>

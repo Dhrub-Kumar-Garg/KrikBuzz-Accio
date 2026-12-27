@@ -27,7 +27,11 @@ export function OutcomeChip({ label, tone, ariaLabel }: OutcomeChipProps) {
   const modifier = resolvedTone === 'run' ? '' : `kb-outcome--${resolvedTone}`;
 
   return (
-    <span className={['kb-outcome', modifier].filter(Boolean).join(' ')} aria-label={ariaLabel}>
+    <span
+      className={['kb-outcome', modifier].filter(Boolean).join(' ')}
+      role={ariaLabel ? 'img' : undefined}
+      aria-label={ariaLabel}
+    >
       {label}
     </span>
   );

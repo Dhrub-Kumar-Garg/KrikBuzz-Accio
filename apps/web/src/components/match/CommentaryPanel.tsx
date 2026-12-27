@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, EmptyState, OutcomeChip, SectionHeader } from '@/components/ui';
+import { Badge, Button, EmptyState, OutcomeChip, SectionHeader, Skeleton } from '@/components/ui';
 import {
   computeCommentaryFeedView,
   computeEndOfOverSummaries,
@@ -11,13 +11,14 @@ import {
   formatBallSummaryLine,
 } from '@/lib/matchFormat';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 export interface CommentaryPanelProps {
   highlightSeq?: number | null;
 }
 
 export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
-  const { balls, summaries, tvDelaySeconds } = useMatch();
+  const { balls, summaries, tvDelaySeconds, snapshotLoaded, lastError } = useMatch();
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const [frozenMaxSeq, setFrozenMaxSeq] = useState<number | null>(null);
@@ -100,6 +101,7 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
         title="Commentary"
         meta={`${String(balls.length)} ball${balls.length === 1 ? '' : 's'} · newest first${metaSuffix}`}
       />
+      <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
 
       {feedView.newBallsCount > 0 ? (
         <div className="kb-new-balls-bar">
@@ -130,7 +132,18 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
         </article>
       ))}
 
-      {feedView.visibleBallsNewestFirst.length === 0 ? (
+      {!snapshotLoaded && balls.length === 0 ? (
+        <div
+          className="kb-panel"
+          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+          aria-busy="true"
+        >
+          <span className="sr-only">Loading commentary</span>
+          <Skeleton width="40%" height="14px" />
+          <Skeleton width="100%" height="18px" />
+          <Skeleton width="88%" height="18px" />
+        </div>
+      ) : feedView.visibleBallsNewestFirst.length === 0 ? (
         <EmptyState
           title="No deliveries yet in this cycle"
           description="Commentary entries appear here as soon as the next ball is bowled."

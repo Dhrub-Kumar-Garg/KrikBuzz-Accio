@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { StatsResponse } from '@krikbuzz/shared';
 import { Button } from '@/components/ui';
 import { getApiBaseUrl } from '@/lib/env';
@@ -20,6 +20,26 @@ export function UnderTheHoodDrawer() {
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState<number>(0);
   const [countdownSec, setCountdownSec] = useState<number>(0);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      const focusTimer = window.setTimeout(() => {
+        closeBtnRef.current?.focus();
+      }, 0);
+      return () => {
+        window.clearTimeout(focusTimer);
+      };
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      triggerRef.current?.focus();
+    }
+    return undefined;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +113,7 @@ export function UnderTheHoodDrawer() {
   return (
     <>
       <Button
+        ref={triggerRef}
         variant="ghost"
         size="sm"
         aria-expanded={open}
@@ -105,10 +126,19 @@ export function UnderTheHoodDrawer() {
       </Button>
 
       {open ? (
-        <aside id="kb-hood-drawer" className="kb-hood-drawer" aria-label="Live stream diagnostics">
+        <aside
+          id="kb-hood-drawer"
+          className="kb-hood-drawer"
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="kb-hood-title"
+        >
           <div className="kb-modal-head">
-            <h2 className="kb-section-title">Under the hood</h2>
+            <h2 id="kb-hood-title" className="kb-section-title">
+              Under the hood
+            </h2>
             <Button
+              ref={closeBtnRef}
               variant="ghost"
               size="sm"
               aria-label="Close diagnostics drawer"

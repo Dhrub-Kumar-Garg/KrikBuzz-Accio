@@ -8,12 +8,13 @@ import {
   type PredictionBucket,
   type PredictionDistributionResponse,
 } from '@krikbuzz/shared';
-import { Button, ErrorNotice, SectionHeader } from '@/components/ui';
+import { Button, ErrorNotice, SectionHeader, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { computeFanCallSplit } from '@/lib/insightsHelpers';
 import { computeCyclePredictionPoints, derivePredictionDisplayStatus } from '@/lib/panelHelpers';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 function computeNextPredictableOver(
   currentInnings: Innings,
@@ -34,11 +35,13 @@ function computeNextPredictableOver(
 }
 
 export function PredictionsPanel() {
-  const { match, balls, lastOverScored, tvDelaySeconds, setTvDelaySeconds } = useMatch();
+  const { match, balls, snapshotLoaded, lastOverScored, tvDelaySeconds, setTvDelaySeconds } =
+    useMatch();
   const { user, token, api, openAuthDialog } = useAuth();
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>('6-10');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [myPredictions, setMyPredictions] = useState<Prediction[]>([]);
   const [distribution, setDistribution] = useState<PredictionDistributionResponse | null>(null);
@@ -64,17 +67,19 @@ export function PredictionsPanel() {
   const loadMine = useCallback(async (): Promise<void> => {
     if (!match || !token) {
       setMyPredictions([]);
+      setHistoryError(null);
       return;
     }
     try {
+      setHistoryError(null);
       const res = await api.getMyPredictions(match.id, { token });
       setMyPredictions(
         res.predictions
           .filter((p) => p.cycle === match.cycle)
           .sort((a, b) => (a.innings !== b.innings ? b.innings - a.innings : b.over - a.over)),
       );
-    } catch {
-      // Keep previous list on transient error.
+    } catch (err: unknown) {
+      setHistoryError(err instanceof Error ? err.message : 'Unable to load predictions.');
     }
   }, [api, match, token]);
 
@@ -184,9 +189,21 @@ export function PredictionsPanel() {
           </span>
         }
       />
+      <PanelStatusBanner panelError={historyError} onRetry={() => void loadMine()} />
+
+      {!snapshotLoaded ? (
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+          aria-busy="true"
+        >
+          <span className="sr-only">Loading predictions</span>
+          <Skeleton width="50%" height="18px" />
+          <Skeleton width="100%" height="36px" />
+        </div>
+      ) : null}
 
       {isTvDelayed ? (
-        <div className="kb-tv-sync-notice" role="status">
+        <div className="kb-tv-sync-notice">
           Predictions are disabled while TV sync delay ({tvDelaySeconds}s) is active so picks cannot
           trail live play.{' '}
           <button
@@ -282,11 +299,19 @@ export function PredictionsPanel() {
       )}
 
       {notice ? (
-        <p role="status" style={{ fontSize: '12px', color: 'var(--green-text)', fontWeight: 600 }}>
-          {notice}
-        </p>
+        <p style={{ fontSize: '12px', color: 'var(--green-text)', fontWeight: 600 }}>{notice}</p>
       ) : null}
-      {error ? <ErrorNotice title="Prediction error" message={error} /> : null}
+      {error ? (
+        <ErrorNotice
+          title="Prediction error"
+          message={error}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void handleSubmit()}>
+              Retry
+            </Button>
+          }
+        />
+      ) : null}
 
       <div
         style={{
@@ -296,6 +321,7 @@ export function PredictionsPanel() {
           flexDirection: 'column',
           gap: 'var(--space-1)',
         }}
+        role="region"
         aria-label="Fan call prediction split"
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

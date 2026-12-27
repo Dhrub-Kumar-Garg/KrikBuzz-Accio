@@ -10,6 +10,7 @@ import { AuthBar } from './AuthBar';
 import { ChatPanel } from './ChatPanel';
 import { CommentaryPanel } from './CommentaryPanel';
 import { LeaderboardPanel } from './LeaderboardPanel';
+import { MatchAnnouncer } from './MatchAnnouncer';
 import { MomentumPanel } from './MomentumPanel';
 import { PredictionsPanel } from './PredictionsPanel';
 import { Scoreboard } from './Scoreboard';
@@ -84,6 +85,7 @@ function MatchCentreWorkspace() {
 
   return (
     <div className="mc-shell">
+      <MatchAnnouncer />
       <header className="mc-topbar">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-4)' }}>
           <Link href="/" className="kb-brand">
@@ -138,7 +140,7 @@ function MatchCentreWorkspace() {
           </div>
 
           {awaySummary ? (
-            <div className="kb-away-banner" role="status" aria-live="polite">
+            <div className="kb-away-banner">
               <span>
                 <strong>While you were away:</strong> {awaySummary.ballCount} ball
                 {awaySummary.ballCount === 1 ? '' : 's'} · {awaySummary.runs} run

@@ -1,11 +1,12 @@
 'use client';
 
-import { Badge, EmptyState, SectionHeader } from '@/components/ui';
+import { Badge, EmptyState, SectionHeader, Skeleton } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 export function LeaderboardPanel() {
-  const { leaderboard } = useMatch();
+  const { leaderboard, snapshotLoaded, lastError } = useMatch();
   const { user } = useAuth();
 
   return (
@@ -14,8 +15,20 @@ export function LeaderboardPanel() {
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
     >
       <SectionHeader title="Leaderboard" meta={`${String(leaderboard.length)} ranked`} />
+      <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
 
-      {leaderboard.length === 0 ? (
+      {!snapshotLoaded && leaderboard.length === 0 ? (
+        <div
+          className="kb-panel"
+          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+          aria-busy="true"
+        >
+          <span className="sr-only">Loading leaderboard</span>
+          <Skeleton width="100%" height="18px" />
+          <Skeleton width="90%" height="18px" />
+          <Skeleton width="82%" height="18px" />
+        </div>
+      ) : leaderboard.length === 0 ? (
         <EmptyState
           title="No scored predictions yet"
           description="Standings update automatically at the end of each over."

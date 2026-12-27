@@ -1,7 +1,14 @@
 'use client';
 
 import { useState, type SyntheticEvent } from 'react';
-import { Button, OutcomeChip, SectionHeader, Textarea } from '@/components/ui';
+import {
+  Button,
+  EmptyState,
+  OutcomeChip,
+  SectionHeader,
+  Skeleton,
+  Textarea,
+} from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import {
   formatBallLabel,
@@ -12,6 +19,7 @@ import {
 import { ASK_SUGGESTED_QUESTIONS, resolveEvidenceBalls } from '@/lib/panelHelpers';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 interface AskHistoryItem {
   id: string;
@@ -24,9 +32,10 @@ interface AskHistoryItem {
 const MAX_HISTORY = 20;
 
 export function AskPanel() {
-  const { match, balls, seedBalls } = useMatch();
+  const { match, balls, snapshotLoaded, lastError, seedBalls } = useMatch();
   const { user, token, api, openAuthDialog } = useAuth();
   const [question, setQuestion] = useState('');
+  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [history, setHistory] = useState<AskHistoryItem[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
@@ -43,6 +52,7 @@ export function AskPanel() {
 
     setAsking(true);
     setError(null);
+    setLastFailedQuestion(null);
     try {
       const res = await api.askMatch(match.id, { question: trimmed }, { token });
       const entry: AskHistoryItem = {
@@ -55,6 +65,7 @@ export function AskPanel() {
       setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY));
       setQuestion('');
     } catch (err: unknown) {
+      setLastFailedQuestion(trimmed);
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
@@ -102,8 +113,20 @@ export function AskPanel() {
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
     >
       <SectionHeader title="Ask the Match" meta="Grounded stats only" />
+      <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
 
-      <div className="kb-chip-row" aria-label="Suggested questions">
+      {!snapshotLoaded ? (
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+          aria-busy="true"
+        >
+          <span className="sr-only">Loading ask panel</span>
+          <Skeleton width="60%" height="14px" />
+          <Skeleton width="100%" height="56px" />
+        </div>
+      ) : null}
+
+      <div className="kb-chip-row" role="group" aria-label="Suggested questions">
         {ASK_SUGGESTED_QUESTIONS.map((suggestion) => (
           <button
             key={suggestion}
@@ -141,9 +164,30 @@ export function AskPanel() {
           hint="Computed strictly from stored deliveries. Limit 10/min."
         />
         {error ? (
-          <p className="kb-chat-inline-err" role="alert">
-            {error}
-          </p>
+          <div
+            className="kb-chat-inline-err"
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-2)',
+            }}
+          >
+            <span>{error}</span>
+            {lastFailedQuestion ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  void submitQuestion(lastFailedQuestion);
+                }}
+              >
+                Retry
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {user ? (
           <Button type="submit" variant="primary" size="sm" loading={asking}>
@@ -163,16 +207,22 @@ export function AskPanel() {
         )}
       </form>
 
-      {history.length > 0 ? (
+      {history.length === 0 ? (
+        <EmptyState
+          title="No questions asked yet"
+          description="Pick a suggested question or type one to inspect grounded match stats."
+        />
+      ) : (
         <div
           style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+          role="region"
           aria-label="Question history"
         >
           {history.map((item) => {
             const expanded = expandedIds.has(item.id);
             const resolved = expanded ? resolveEvidenceBalls(item.evidence, balls) : null;
             return (
-              <article key={item.id} className="kb-panel" aria-live="polite">
+              <article key={item.id} className="kb-panel">
                 <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-secondary)' }}>
                   {item.question}
                 </p>
@@ -248,7 +298,7 @@ export function AskPanel() {
             );
           })}
         </div>
-      ) : null}
+      )}
     </section>
   );
 }

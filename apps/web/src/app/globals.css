@@ -383,7 +383,7 @@ a:hover {
 .kb-input::placeholder,
 .kb-textarea::placeholder {
   color: var(--ink-secondary);
-  opacity: 0.75;
+  opacity: 1;
 }
 
 .kb-input:focus-visible,
@@ -772,6 +772,11 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.kb-scoreboard :focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .kb-sb-head {

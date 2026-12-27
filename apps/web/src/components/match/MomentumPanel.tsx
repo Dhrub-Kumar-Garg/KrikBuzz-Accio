@@ -1,12 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Button, EmptyState, SectionHeader } from '@/components/ui';
+import { Button, EmptyState, SectionHeader, Skeleton } from '@/components/ui';
 import { computePairedInningsMomentum } from '@/lib/insightsHelpers';
 import { useMatch } from '@/providers/MatchProvider';
+import { PanelStatusBanner } from './PanelStatusBanner';
 
 export function MomentumPanel() {
-  const { balls, scorecard } = useMatch();
+  const { balls, scorecard, snapshotLoaded, lastError } = useMatch();
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const rows = useMemo(() => computePairedInningsMomentum(balls), [balls]);
 
@@ -22,10 +23,23 @@ export function MomentumPanel() {
         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
       >
         <SectionHeader title="Momentum" meta="Runs per over" />
-        <EmptyState
-          title="No overs recorded yet"
-          description="Over-by-over run bars for both innings and wicket markers appear once deliveries arrive."
-        />
+        <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
+        {!snapshotLoaded ? (
+          <div
+            className="kb-panel"
+            style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+            aria-busy="true"
+          >
+            <span className="sr-only">Loading momentum chart</span>
+            <Skeleton width="40%" height="14px" />
+            <Skeleton width="100%" height="140px" />
+          </div>
+        ) : (
+          <EmptyState
+            title="No overs recorded yet"
+            description="Over-by-over run bars for both innings and wicket markers appear once deliveries arrive."
+          />
+        )}
       </section>
     );
   }
@@ -80,6 +94,7 @@ export function MomentumPanel() {
         }
       />
 
+      <PanelStatusBanner />
       <div className="kb-momentum-legend">
         <span className="kb-legend-item">
           <span
@@ -252,7 +267,7 @@ export function MomentumPanel() {
         </div>
       ) : null}
 
-      <div className="kb-table-wrap" aria-label="Over-by-over table">
+      <div className="kb-table-wrap" role="region" aria-label="Over-by-over table">
         <table className="kb-table kb-table--compact">
           <caption className="sr-only">Runs and wickets per over across both innings</caption>
           <thead>

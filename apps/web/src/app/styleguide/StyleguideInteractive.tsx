@@ -167,7 +167,7 @@ export function StyleguideInteractive() {
           rows={SPECIMEN_ROWS}
           getRowKey={(row) => row.id}
         />
-        <div className="sg-row" aria-label="Sample current over deliveries">
+        <div className="sg-row" role="group" aria-label="Sample current over deliveries">
           <span className="kb-stat-label" style={{ marginRight: 'var(--space-2)' }}>
             This over
           </span>

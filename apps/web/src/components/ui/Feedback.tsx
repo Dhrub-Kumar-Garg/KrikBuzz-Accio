@@ -42,11 +42,9 @@ export interface SkeletonProps {
 
 export function Skeleton({ width = '100%', height = '16px', ariaLabel }: SkeletonProps) {
   return (
-    <span
-      className="kb-skeleton"
-      style={{ width, height }}
-      aria-label={ariaLabel}
-      aria-hidden={ariaLabel ? undefined : true}
-    />
+    <>
+      {ariaLabel ? <span className="sr-only">{ariaLabel}</span> : null}
+      <span className="kb-skeleton" style={{ width, height }} aria-hidden="true" />
+    </>
   );
 }
