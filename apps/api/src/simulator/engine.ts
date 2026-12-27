@@ -84,6 +84,7 @@ export type AdvanceBallResult =
       matchCompleted: boolean;
       nextCycle: number;
       overSettlement: OverSettlement | null;
+      roster: MatchRoster;
       scorecard: MatchScorecard;
     };
 
@@ -556,6 +557,7 @@ export async function advanceOneBallWithClient(
       matchCompleted,
       nextCycle,
       overSettlement,
+      roster,
       scorecard: postScorecard,
     };
   } catch (error) {

@@ -33,6 +33,10 @@ export class SimulatorRunner {
     this.minGapMs = options.minGapMs ?? DEFAULT_MIN_BALL_GAP_MS;
   }
 
+  isLeader(): boolean {
+    return this.running && this.hasLock;
+  }
+
   start(): void {
     if (this.running) {
       return;

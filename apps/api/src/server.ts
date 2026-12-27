@@ -1,8 +1,14 @@
 import http from 'node:http';
 import { createApp } from './app.js';
 import { PostgresUserRepository } from './auth/repository.js';
+import {
+  buildValidationContextFromRoster,
+  CommentaryWorker,
+  PostgresCommentaryStore,
+} from './commentary/worker.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
+import { createLlmAdapterFromEnv } from './llm/adapter.js';
 import { PostgresMatchRepository } from './matches/repository.js';
 import { PostgresPredictionRepository } from './predictions/repository.js';
 import { createRedisEvalClient, RedisRateLimiter } from './rateLimit/redisRateLimiter.js';
@@ -39,6 +45,18 @@ function startServer(): void {
   const predictions = new PostgresPredictionRepository(pool);
   const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
   const loginRateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
+  const llm = createLlmAdapterFromEnv(env);
+  const commentaryStore = new PostgresCommentaryStore(pool);
+
+  let simulator: SimulatorRunner | null = null;
+  const commentaryWorker = new CommentaryWorker({
+    matchId: env.DEMO_MATCH_ID,
+    llm,
+    store: commentaryStore,
+    eventBus,
+    isLeader: () => simulator?.isLeader() ?? false,
+    timeoutMs: env.LLM_TIMEOUT_MS,
+  });
 
   const advanceAndPublish = async (
     matchId: string,
@@ -53,6 +71,12 @@ function startServer(): void {
           ...result.overSettlement,
         });
       }
+      // Enqueue commentary after ball broadcast and never await so AI cannot block live cadence.
+      commentaryWorker.enqueue({
+        matchId: result.ball.matchId,
+        ball: result.ball,
+        context: buildValidationContextFromRoster(result.ball, result.roster),
+      });
     }
     return result;
   };
@@ -85,7 +109,6 @@ function startServer(): void {
     eventBus,
   });
 
-  let simulator: SimulatorRunner | null = null;
   if (env.ENABLE_SIMULATOR) {
     const lockKey = `krikbuzz:sim:lock:${env.DEMO_MATCH_ID}`;
     const lock = new RedisLeaderLock(createRedisLockClient(redis), lockKey, DEFAULT_LOCK_TTL_MS);
@@ -101,8 +124,9 @@ function startServer(): void {
     console.info(`Krikbuzz API listening on http://${env.HOST}:${String(env.PORT)}`);
     if (simulator) {
       simulator.start();
+      commentaryWorker.start();
       console.info(
-        `Ball simulator enabled for match "${env.DEMO_MATCH_ID}" every ${String(env.SIMULATOR_INTERVAL_MS)}ms`,
+        `Ball simulator enabled for match "${env.DEMO_MATCH_ID}" every ${String(env.SIMULATOR_INTERVAL_MS)}ms (llm=${llm ? `${llm.provider}/${llm.model}` : 'disabled'})`,
       );
     }
   });
@@ -111,6 +135,7 @@ function startServer(): void {
     console.info(`Received ${signal}, shutting down gracefully...`);
     const stopSimulator = simulator ? simulator.stop() : Promise.resolve();
     void stopSimulator
+      .then(() => commentaryWorker.stop())
       .then(() => wsHub.close())
       .then(() => eventBus.close())
       .finally(() => {
