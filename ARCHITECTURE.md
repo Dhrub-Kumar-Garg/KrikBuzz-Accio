@@ -69,7 +69,7 @@ erDiagram
         uuid id PK
         text email UK "lowercase CHECK"
         text name
-        text password_hash "bcrypt; never returned"
+        text password_hash "bcrypt, never returned"
         text role "fan | admin (default fan)"
         timestamptz created_at
     }
@@ -84,7 +84,7 @@ erDiagram
         int current_cycle
         smallint current_innings "1 | 2"
         int current_over
-        int last_seq "monotonic; never resets"
+        int last_seq "monotonic, never resets"
         int target "nullable"
         jsonb roster_json
         timestamptz created_at
@@ -232,7 +232,7 @@ sequenceDiagram
     A->>P: SELECT balls WHERE match_id='demo' AND seq > 140 ORDER BY seq ASC
     P-->>A: Missed balls [141, 142]
     A-->>C: Send 141, 142 (respecting socket drain)
-    Note over A,R: Buffered frame 142 skipped (<= 142); frame 143 sent
+    Note over A,R: Buffered frame 142 skipped (already sent), frame 143 sent next
     A-->>C: Send live ball 143 (state = LIVE)
 ```
 
