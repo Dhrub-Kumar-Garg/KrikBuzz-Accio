@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import {
   Badge,
   Button,
@@ -27,7 +28,12 @@ const COLOR_TOKENS = [
 
 const SPACING_STEPS = [4, 8, 12, 16, 20, 24, 32, 40, 48] as const;
 
+export const dynamic = 'force-dynamic';
+
 export default function StyleguidePage() {
+  if (process.env.NODE_ENV === 'production') {
+    notFound();
+  }
   return (
     <div className="kb-page">
       <header className="kb-masthead">

@@ -40,6 +40,7 @@ export function PredictionsPanel() {
   const { user, token, api, openAuthDialog } = useAuth();
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>('6-10');
   const [submitting, setSubmitting] = useState(false);
+  const [loadingMine, setLoadingMine] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,9 +69,11 @@ export function PredictionsPanel() {
     if (!match || !token) {
       setMyPredictions([]);
       setHistoryError(null);
+      setLoadingMine(false);
       return;
     }
     try {
+      setLoadingMine(true);
       setHistoryError(null);
       const res = await api.getMyPredictions(match.id, { token });
       setMyPredictions(
@@ -80,6 +83,8 @@ export function PredictionsPanel() {
       );
     } catch (err: unknown) {
       setHistoryError(err instanceof Error ? err.message : 'Unable to load predictions.');
+    } finally {
+      setLoadingMine(false);
     }
   }, [api, match, token]);
 
@@ -169,6 +174,46 @@ export function PredictionsPanel() {
     }
   };
 
+  if (!snapshotLoaded || !match) {
+    return (
+      <section
+        className="kb-panel"
+        aria-label="Over predictions"
+        aria-busy="true"
+        style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+      >
+        <SectionHeader title="Predictions" action={<Skeleton width="52px" height="18px" />} />
+        <PanelStatusBanner panelError={historyError} onRetry={() => void loadMine()} />
+        <span className="sr-only">Loading predictions</span>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 'var(--space-2)',
+          }}
+        >
+          <Skeleton width="48%" height="20px" />
+          <Skeleton width="32%" height="14px" />
+        </div>
+        <Skeleton width="100%" height="36px" />
+        <Skeleton width="100%" height="32px" />
+        <div
+          style={{
+            borderTop: 'var(--hairline)',
+            paddingTop: 'var(--space-2)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-2)',
+          }}
+        >
+          <Skeleton width="40%" height="14px" />
+          <Skeleton width="85%" height="12px" />
+        </div>
+      </section>
+    );
+  }
+
   const activePickStatus = existingForTarget
     ? derivePredictionDisplayStatus(existingForTarget, balls)
     : targetOver
@@ -190,17 +235,6 @@ export function PredictionsPanel() {
         }
       />
       <PanelStatusBanner panelError={historyError} onRetry={() => void loadMine()} />
-
-      {!snapshotLoaded ? (
-        <div
-          style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
-          aria-busy="true"
-        >
-          <span className="sr-only">Loading predictions</span>
-          <Skeleton width="50%" height="18px" />
-          <Skeleton width="100%" height="36px" />
-        </div>
-      ) : null}
 
       {isTvDelayed ? (
         <div className="kb-tv-sync-notice">
@@ -378,7 +412,16 @@ export function PredictionsPanel() {
               {totalCyclePoints} pts
             </span>
           </div>
-          {myPredictions.length === 0 ? (
+          {loadingMine && myPredictions.length === 0 ? (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+              aria-busy="true"
+            >
+              <span className="sr-only">Loading prediction history</span>
+              <Skeleton width="100%" height="18px" />
+              <Skeleton width="80%" height="18px" />
+            </div>
+          ) : myPredictions.length === 0 ? (
             <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
               No predictions submitted in this cycle yet.
             </p>

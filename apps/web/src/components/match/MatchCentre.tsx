@@ -223,7 +223,6 @@ function MatchCentreWorkspace() {
 
       <footer className="mc-footer">
         <span>Simulated live T20 match feed · Mumbai Mariners vs Bengaluru Bolts</span>
-        <Link href="/styleguide">Design system</Link>
       </footer>
     </div>
   );
