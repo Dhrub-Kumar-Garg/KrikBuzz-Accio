@@ -64,7 +64,8 @@ export interface MatchConnectionOptions {
   api: Pick<
     KrikbuzzApiClient,
     'getMatchSnapshot' | 'getChatMessages' | 'getSummaries' | 'getLeaderboard'
-  >;
+  > &
+    Partial<Pick<KrikbuzzApiClient, 'getBallsSince'>>;
   createSocket?: (url: string) => WebSocketLike;
   buildWsUrl?: (matchId: string, since?: number) => string;
   network?: NetworkMonitor;
@@ -129,6 +130,7 @@ export class MatchConnection {
   private stopped = false;
   private started = false;
   private snapshotInFlight = false;
+  private snapshotRefreshQueued = false;
   private readonly createSocket: (url: string) => WebSocketLike;
   private readonly resolveWsUrl: (matchId: string, since?: number) => string;
   private readonly network: NetworkMonitor;
@@ -286,13 +288,21 @@ export class MatchConnection {
   }
 
   private async seedSecondaryData(): Promise<void> {
-    const [chatRes, summariesRes, leaderboardRes] = await Promise.allSettled([
+    const ballsPromise = this.options.api.getBallsSince
+      ? this.options.api.getBallsSince(this.options.matchId, 0)
+      : null;
+
+    const [chatRes, summariesRes, leaderboardRes, ballsRes] = await Promise.allSettled([
       this.options.api.getChatMessages(this.options.matchId, 50),
       this.options.api.getSummaries(this.options.matchId),
       this.options.api.getLeaderboard(this.options.matchId),
+      ballsPromise ?? Promise.resolve(null),
     ]);
-    if (this.stopped) return;
+    if (this.isStopped()) return;
 
+    if (ballsRes.status === 'fulfilled' && ballsRes.value !== null) {
+      this.dispatch({ type: 'SEED_BALLS', balls: ballsRes.value.balls });
+    }
     if (chatRes.status === 'fulfilled') {
       this.dispatch({ type: 'SEED_CHAT', messages: chatRes.value.messages });
     }
@@ -305,7 +315,11 @@ export class MatchConnection {
   }
 
   private async refreshSnapshot(): Promise<void> {
-    if (this.isStopped() || this.snapshotInFlight || !this.network.isOnline()) {
+    if (this.isStopped() || !this.network.isOnline()) {
+      return;
+    }
+    if (this.snapshotInFlight) {
+      this.snapshotRefreshQueued = true;
       return;
     }
     this.snapshotInFlight = true;
@@ -318,6 +332,10 @@ export class MatchConnection {
       // Non-fatal refresh; live stream continues with existing state.
     } finally {
       this.snapshotInFlight = false;
+      if (this.snapshotRefreshQueued && !this.isStopped()) {
+        this.snapshotRefreshQueued = false;
+        void this.refreshSnapshot();
+      }
     }
   }
 
@@ -425,7 +443,7 @@ export class MatchConnection {
       const prevCycleVersion = this.state.cycleChangeVersion;
       this.dispatch({ type: 'WS_MESSAGE', message: parsed.data });
 
-      if (this.state.cycleChangeVersion > prevCycleVersion) {
+      if (this.state.cycleChangeVersion > prevCycleVersion || parsed.data.type === 'ball') {
         void this.refreshSnapshot();
       } else if (parsed.data.type === 'over_scored') {
         void this.refreshLeaderboard();

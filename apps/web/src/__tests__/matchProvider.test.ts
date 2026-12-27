@@ -376,13 +376,16 @@ describe('MatchConnection lifecycle', () => {
     const getMatchSnapshot = vi
       .fn()
       .mockResolvedValueOnce(makeSnapshot(1, 10, 45))
+      .mockResolvedValueOnce(makeSnapshot(1, 11, 49))
       .mockResolvedValueOnce(makeSnapshot(2, 12, 2));
+    const getBallsSince = vi.fn().mockResolvedValue({ balls: [makeBall(1, 10, 4)] });
     const getLeaderboard = vi.fn().mockResolvedValue({ leaderboard: [] });
 
     const connection = new MatchConnection({
       matchId: 'demo',
       api: {
         getMatchSnapshot,
+        getBallsSince,
         getChatMessages: () => Promise.resolve({ messages: [] }),
         getSummaries: () => Promise.resolve({ summaries: [] }),
         getLeaderboard,
@@ -435,7 +438,7 @@ describe('MatchConnection lifecycle', () => {
     // Cycle rollover on ball 12 triggers snapshot refresh.
     sockets[0]?.triggerMessage(makeWsBall(2, 12, 2));
     await flushMicrotasks();
-    expect(getMatchSnapshot).toHaveBeenCalledTimes(2);
+    expect(getMatchSnapshot).toHaveBeenCalledTimes(3);
     expect(connection.getState().cycle).toBe(2);
     expect(connection.getState().balls.map((b) => b.seq)).toEqual([12]);
 

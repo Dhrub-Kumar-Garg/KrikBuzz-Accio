@@ -1,0 +1,322 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Button, OutcomeChip, Skeleton } from '@/components/ui';
+import {
+  canBowlNextBall,
+  formatChipAriaLabel,
+  formatRunRate,
+  formatTeamShortName,
+} from '@/lib/matchFormat';
+import { useAuth } from '@/providers/AuthProvider';
+import { useMatch } from '@/providers/MatchProvider';
+import { FlashValue } from './FlashValue';
+
+const STATUS_LABELS = {
+  connecting: 'Connecting',
+  live: 'Live',
+  reconnecting: 'Reconnecting',
+  offline: 'Offline',
+} as const;
+
+export function Scoreboard() {
+  const { match, roster, scorecard, connectionState, lastSeq, lastError, retryConnection } =
+    useMatch();
+  const { user, api, token } = useAuth();
+  const [bowling, setBowling] = useState(false);
+  const [bowlError, setBowlError] = useState<string | null>(null);
+  const [showMini, setShowMini] = useState(false);
+  const boardRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const node = boardRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setShowMini(!entry.isIntersecting);
+        }
+      },
+      { threshold: 0.05 },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, [match?.id]);
+
+  const handleBowlNextBall = async (): Promise<void> => {
+    if (!match || !token || bowling) return;
+    setBowling(true);
+    setBowlError(null);
+    try {
+      await api.simulateBall(match.id, {}, { token });
+    } catch (error: unknown) {
+      setBowlError(error instanceof Error ? error.message : 'Could not simulate delivery');
+    } finally {
+      setBowling(false);
+    }
+  };
+
+  if (!match || !roster || !scorecard) {
+    return (
+      <section className="kb-scoreboard" aria-label="Scoreboard loading">
+        <div className="kb-sb-head">
+          <Skeleton width="90px" height="20px" ariaLabel="Loading status" />
+          <Skeleton width="120px" height="16px" />
+        </div>
+        <Skeleton width="55%" height="24px" />
+        <Skeleton width="42%" height="48px" />
+        <div className="kb-sb-rates">
+          <Skeleton width="80%" height="36px" />
+          <Skeleton width="80%" height="36px" />
+          <Skeleton width="80%" height="36px" />
+          <Skeleton width="80%" height="36px" />
+        </div>
+      </section>
+    );
+  }
+
+  const activeInnings =
+    scorecard.innings[scorecard.innings.length - 1] ?? scorecard.innings[0] ?? null;
+  const battingTeam = activeInnings?.battingTeam ?? match.teamA;
+  const bowlingTeam = activeInnings?.bowlingTeam ?? match.teamB;
+  const battingShort = formatTeamShortName(
+    battingTeam,
+    roster.teamA.name,
+    roster.teamA.shortName,
+    roster.teamB.shortName,
+  );
+  const runs = activeInnings?.runs ?? match.scoreboard.runs;
+  const wickets = activeInnings?.wickets ?? match.scoreboard.wickets;
+  const overs = activeInnings?.overs ?? match.scoreboard.overs;
+  const runRate = formatRunRate(activeInnings?.runRate ?? match.scoreboard.runRate);
+  const target = activeInnings?.target ?? match.scoreboard.target;
+  const requiredRuns = activeInnings?.requiredRuns ?? null;
+  const requiredRunRate =
+    activeInnings?.requiredRunRate !== null && activeInnings?.requiredRunRate !== undefined
+      ? formatRunRate(activeInnings.requiredRunRate)
+      : null;
+
+  const strikerName = activeInnings?.currentStriker ?? null;
+  const nonStrikerName = activeInnings?.currentNonStriker ?? null;
+  const bowlerName = activeInnings?.currentBowler ?? null;
+
+  const striker = strikerName
+    ? (activeInnings?.batters.find((b) => b.name === strikerName) ?? null)
+    : null;
+  const nonStriker = nonStrikerName
+    ? (activeInnings?.batters.find((b) => b.name === nonStrikerName) ?? null)
+    : null;
+  const bowler = bowlerName
+    ? (activeInnings?.bowlers.find((b) => b.name === bowlerName) ?? null)
+    : null;
+
+  const thisOver = activeInnings?.thisOver ?? [];
+  const statusClass =
+    connectionState === 'live'
+      ? 'kb-sb-status kb-sb-status--live'
+      : connectionState === 'offline'
+        ? 'kb-sb-status kb-sb-status--offline'
+        : 'kb-sb-status';
+
+  const isAdmin = canBowlNextBall(user);
+
+  return (
+    <>
+      {showMini ? (
+        <div className="kb-mini-score" role="status" aria-live="polite" aria-label="Compact score">
+          <span className="kb-mini-score-main">
+            {battingShort} <FlashValue value={runs} />/<FlashValue value={wickets} tone="red" /> (
+            <FlashValue value={overs} />)
+          </span>
+          <span className="kb-mini-score-meta">
+            CRR <FlashValue value={runRate} /> · {STATUS_LABELS[connectionState]}
+          </span>
+        </div>
+      ) : null}
+
+      <section ref={boardRef} className="kb-scoreboard" aria-label="Live scoreboard">
+        <div className="kb-sb-head">
+          <div className="kb-sb-head-left">
+            <span className={statusClass} role="status" aria-live="polite">
+              <span className="kb-status-dot" aria-hidden="true" />
+              {STATUS_LABELS[connectionState]}
+            </span>
+            <span className="kb-sb-meta">
+              Innings {match.currentInnings} · Cycle {match.cycle} · Seq {lastSeq}
+            </span>
+            {connectionState === 'offline' || connectionState === 'reconnecting' ? (
+              <Button variant="secondary" size="sm" onClick={retryConnection}>
+                Retry
+              </Button>
+            ) : null}
+          </div>
+
+          {isAdmin ? (
+            <Button
+              variant="primary"
+              size="sm"
+              loading={bowling}
+              onClick={() => {
+                void handleBowlNextBall();
+              }}
+            >
+              Bowl next ball
+            </Button>
+          ) : null}
+        </div>
+
+        {bowlError ? (
+          <p role="alert" style={{ color: '#ffb3b3', fontSize: '12px' }}>
+            {bowlError}
+          </p>
+        ) : null}
+        {lastError && connectionState !== 'live' ? (
+          <p role="alert" style={{ color: '#ffb3b3', fontSize: '12px' }}>
+            {lastError}
+          </p>
+        ) : null}
+
+        <div className="kb-sb-teams">
+          <div className="kb-sb-fixture">
+            <div className="kb-sb-team-row">
+              <span className="kb-sb-batting-team">{battingTeam}</span>
+              <span className="kb-sb-vs">vs {bowlingTeam}</span>
+            </div>
+            {scorecard.result ? (
+              <span className="kb-sb-result">{scorecard.result.summary}</span>
+            ) : (
+              <span className="kb-sb-meta">
+                {match.name} · {match.totalOvers} overs per innings
+              </span>
+            )}
+          </div>
+
+          <div
+            className="kb-sb-score-line"
+            aria-label={`Score ${String(runs)} for ${String(wickets)} in ${overs} overs`}
+          >
+            <span className="kb-sb-big-score">
+              <FlashValue value={runs} />/<FlashValue value={wickets} tone="red" />
+            </span>
+            <span className="kb-sb-overs">
+              (<FlashValue value={overs} />)
+            </span>
+          </div>
+        </div>
+
+        <div className="kb-sb-rates">
+          <div>
+            <span className="kb-sb-rate-label">Overs</span>
+            <span className="kb-sb-rate-val">
+              <FlashValue value={overs} />
+            </span>
+          </div>
+          <div>
+            <span className="kb-sb-rate-label">Run rate</span>
+            <span className="kb-sb-rate-val">
+              <FlashValue value={runRate} />
+            </span>
+          </div>
+          <div>
+            <span className="kb-sb-rate-label">Target</span>
+            <span className="kb-sb-rate-val">
+              <FlashValue value={target ?? '—'} />
+            </span>
+          </div>
+          <div>
+            <span className="kb-sb-rate-label">Req rate</span>
+            <span className="kb-sb-rate-val">
+              <FlashValue
+                value={
+                  requiredRunRate ?? (requiredRuns !== null ? `${String(requiredRuns)}r` : '—')
+                }
+              />
+            </span>
+          </div>
+        </div>
+
+        <div className="kb-sb-crease">
+          <div>
+            <p className="kb-sb-subhead">Batters</p>
+            <div className="kb-sb-player-list">
+              {strikerName ? (
+                <div className="kb-sb-player-row">
+                  <span className="kb-sb-player-name kb-sb-player-name--striker">
+                    {strikerName} *
+                  </span>
+                  <span className="kb-sb-player-fig">
+                    <FlashValue value={striker?.runs ?? 0} />
+                    <span className="kb-sb-player-sub">
+                      (<FlashValue value={striker?.balls ?? 0} />)
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                <span className="kb-sb-meta">Waiting for first delivery</span>
+              )}
+              {nonStrikerName ? (
+                <div className="kb-sb-player-row">
+                  <span className="kb-sb-player-name">{nonStrikerName}</span>
+                  <span className="kb-sb-player-fig">
+                    <FlashValue value={nonStriker?.runs ?? 0} />
+                    <span className="kb-sb-player-sub">
+                      (<FlashValue value={nonStriker?.balls ?? 0} />)
+                    </span>
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div>
+            <p className="kb-sb-subhead">Bowler</p>
+            <div className="kb-sb-player-list">
+              {bowlerName ? (
+                <div className="kb-sb-player-row">
+                  <span className="kb-sb-player-name">{bowlerName}</span>
+                  <span className="kb-sb-player-fig">
+                    <FlashValue value={bowler?.wickets ?? 0} tone="red" />-
+                    <FlashValue value={bowler?.runs ?? 0} />
+                    <span className="kb-sb-player-sub">
+                      (<FlashValue value={bowler?.overs ?? '0.0'} /> ov · econ{' '}
+                      <FlashValue value={formatRunRate(bowler?.economy ?? 0)} />)
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                <span className="kb-sb-meta">No bowler assigned yet</span>
+              )}
+              {requiredRuns !== null && requiredRuns > 0 ? (
+                <span className="kb-sb-meta">
+                  Need <FlashValue value={requiredRuns} /> run{requiredRuns === 1 ? '' : 's'}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="kb-sb-this-over" aria-label="Deliveries in current over">
+          <span className="kb-sb-rate-label" style={{ marginRight: 'var(--space-1)' }}>
+            This over
+          </span>
+          {thisOver.length === 0 ? (
+            <span className="kb-sb-meta">No deliveries yet</span>
+          ) : (
+            thisOver.map((chip, index) => (
+              <OutcomeChip
+                key={`${chip}-${String(index)}`}
+                label={chip}
+                ariaLabel={formatChipAriaLabel(chip)}
+              />
+            ))
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

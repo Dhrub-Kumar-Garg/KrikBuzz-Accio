@@ -13,9 +13,11 @@ export interface TabsProps {
   activeId: string;
   onChange: (id: string) => void;
   ariaLabel: string;
+  idPrefix?: string;
 }
 
-export function Tabs({ items, activeId, onChange, ariaLabel }: TabsProps) {
+export function Tabs({ items, activeId, onChange, ariaLabel, idPrefix = '' }: TabsProps) {
+  const prefix = idPrefix.length > 0 ? `${idPrefix}-` : '';
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const handleKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -52,12 +54,12 @@ export function Tabs({ items, activeId, onChange, ariaLabel }: TabsProps) {
             ref={(el) => {
               refs.current[index] = el;
             }}
-            id={`tab-${item.id}`}
+            id={`${prefix}tab-${item.id}`}
             type="button"
             role="tab"
             className="kb-tab"
             aria-selected={selected}
-            aria-controls={`panel-${item.id}`}
+            aria-controls={`${prefix}panel-${item.id}`}
             tabIndex={selected ? 0 : -1}
             onClick={() => {
               onChange(item.id);

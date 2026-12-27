@@ -46,6 +46,7 @@ export type MatchAction =
       error?: string | null;
     }
   | { type: 'SNAPSHOT_LOADED'; snapshot: MatchSnapshot }
+  | { type: 'SEED_BALLS'; balls: readonly Ball[] }
   | { type: 'SEED_CHAT'; messages: readonly ChatMessage[] }
   | { type: 'SEED_SUMMARIES'; summaries: readonly InningsSummary[] }
   | { type: 'SEED_LEADERBOARD'; leaderboard: readonly LeaderboardEntry[] }
@@ -196,6 +197,51 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
         lastOverScored: isNewCycle ? null : state.lastOverScored,
         cycleChangeVersion: isNewCycle ? state.cycleChangeVersion + 1 : state.cycleChangeVersion,
         lastError: null,
+      };
+    }
+
+    case 'SEED_BALLS': {
+      const relevant =
+        state.cycle === null
+          ? action.balls
+          : action.balls.filter((ball) => ball.cycle === state.cycle);
+      if (relevant.length === 0) {
+        return state;
+      }
+      const bySeq = new Map<number, Ball>();
+      for (const ball of state.balls) {
+        bySeq.set(ball.seq, ball);
+      }
+      let nextLastSeq = state.lastSeq;
+      let nextPending = state.pendingCommentary;
+      let changedPending = false;
+      for (const rawBall of relevant) {
+        if (rawBall.seq > nextLastSeq) {
+          nextLastSeq = rawBall.seq;
+        }
+        const existing = bySeq.get(rawBall.seq);
+        if (existing) {
+          if (existing.commentary === null && rawBall.commentary !== null) {
+            bySeq.set(rawBall.seq, { ...existing, commentary: rawBall.commentary });
+          }
+          continue;
+        }
+        const buffered = nextPending[rawBall.seq];
+        if (rawBall.commentary === null && buffered !== undefined) {
+          const { [rawBall.seq]: _used, ...rest } = nextPending;
+          nextPending = rest;
+          changedPending = true;
+          bySeq.set(rawBall.seq, { ...rawBall, commentary: buffered });
+        } else {
+          bySeq.set(rawBall.seq, rawBall);
+        }
+      }
+      const sorted = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+      return {
+        ...state,
+        lastSeq: nextLastSeq,
+        balls: sorted,
+        pendingCommentary: changedPending ? nextPending : state.pendingCommentary,
       };
     }
 
