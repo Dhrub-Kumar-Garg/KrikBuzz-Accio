@@ -19,7 +19,12 @@ import {
 } from '@/lib/insightsHelpers';
 import { MatchConnection } from '@/lib/matchConnection';
 import { createInitialMatchState, type MatchState } from '@/lib/matchState';
-import { readLowDataPreference, writeLowDataPreference } from '@/lib/preferences';
+import {
+  readEffectsPreference,
+  readLowDataPreference,
+  writeEffectsPreference,
+  writeLowDataPreference,
+} from '@/lib/preferences';
 import { computeRewindState } from '@/lib/rewindHelpers';
 
 const MAX_HISTORY_MS = 45_000;
@@ -34,7 +39,9 @@ export interface MatchContextValue extends MatchState {
   tvDelayBuffering: boolean;
   simulatingOfflineUntilMs: number | null;
   lowDataMode: boolean;
+  effectsEnabled: boolean;
   setLowDataMode: (enabled: boolean) => void;
+  setEffectsEnabled: (enabled: boolean) => void;
   setTvDelaySeconds: (seconds: TvSyncDelaySeconds) => void;
   setRewindSeq: (seq: number | null) => void;
   exitRewind: () => void;
@@ -63,6 +70,7 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
   const [tvDelaySeconds, setTvDelaySecondsRaw] = useState<TvSyncDelaySeconds>(0);
   const [rewindSeq, setRewindSeqRaw] = useState<number | null>(null);
   const [lowDataMode, setLowDataModeState] = useState<boolean>(false);
+  const [effectsEnabled, setEffectsEnabledState] = useState<boolean>(true);
   const [tickMs, setTickMs] = useState<number>(() => Date.now());
   const [simulatingOfflineUntilMs, setSimulatingOfflineUntilMs] = useState<number | null>(null);
   const connectionRef = useRef<MatchConnection | null>(null);
@@ -74,6 +82,12 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
     const saved = readLowDataPreference();
     lowDataRef.current = saved;
     setLowDataModeState(saved);
+    setEffectsEnabledState(readEffectsPreference());
+  }, []);
+
+  const setEffectsEnabled = useCallback((enabled: boolean): void => {
+    writeEffectsPreference(enabled);
+    setEffectsEnabledState(enabled);
   }, []);
 
   const setLowDataMode = useCallback((enabled: boolean): void => {
@@ -271,7 +285,9 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
       tvDelayBuffering: delayedSelection.isBuffering,
       simulatingOfflineUntilMs,
       lowDataMode,
+      effectsEnabled,
       setLowDataMode,
+      setEffectsEnabled,
       setTvDelaySeconds,
       setRewindSeq,
       exitRewind,
@@ -288,7 +304,9 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
     tvDelaySeconds,
     simulatingOfflineUntilMs,
     lowDataMode,
+    effectsEnabled,
     setLowDataMode,
+    setEffectsEnabled,
     setTvDelaySeconds,
     setRewindSeq,
     exitRewind,

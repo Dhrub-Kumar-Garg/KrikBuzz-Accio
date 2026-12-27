@@ -53,7 +53,9 @@ function MatchCentreWorkspace() {
     tvDelaySeconds,
     tvDelayBuffering,
     lowDataMode,
+    effectsEnabled,
     setLowDataMode,
+    setEffectsEnabled,
     setTvDelaySeconds,
   } = useMatch();
   const [leftTab, setLeftTab] = useState<string>('commentary');
@@ -133,6 +135,18 @@ function MatchCentreWorkspace() {
                 }}
               >
                 {lowDataMode ? 'Low-data: ON' : 'Low-data mode'}
+              </Button>
+              <Button
+                variant={!lowDataMode && effectsEnabled ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={!lowDataMode && effectsEnabled}
+                disabled={lowDataMode}
+                title={lowDataMode ? 'Effects are turned off in low-data mode' : undefined}
+                onClick={() => {
+                  setEffectsEnabled(!effectsEnabled);
+                }}
+              >
+                {!lowDataMode && effectsEnabled ? 'Effects: ON' : 'Effects: OFF'}
               </Button>
               {!lowDataMode ? (
                 <div className="kb-tv-sync">
