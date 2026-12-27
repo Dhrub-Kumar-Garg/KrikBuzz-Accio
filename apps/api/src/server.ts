@@ -13,6 +13,8 @@ import { loadDotEnv, loadEnv } from './env.js';
 import { createLlmAdapterFromEnv } from './llm/adapter.js';
 import { PostgresMatchRepository } from './matches/repository.js';
 import { PostgresPredictionRepository } from './predictions/repository.js';
+import { PostgresPushRepository } from './push/repository.js';
+import { RedisPushGuardStore, WebPushSender, WicketPushWorker } from './push/service.js';
 import { createRedisEvalClient, RedisRateLimiter } from './rateLimit/redisRateLimiter.js';
 import { RedisMatchEventBus } from './realtime/eventBus.js';
 import {
@@ -53,10 +55,26 @@ function startServer(): void {
   const llm = createLlmAdapterFromEnv(env);
   const commentaryStore = new PostgresCommentaryStore(pool);
   const summaryStore = new PostgresInningsSummaryStore(pool);
+  const pushRepository = new PostgresPushRepository(pool);
+  const pushSender =
+    env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+      ? new WebPushSender({
+          subject: env.VAPID_SUBJECT ?? 'mailto:admin@example.com',
+          publicKey: env.VAPID_PUBLIC_KEY,
+          privateKey: env.VAPID_PRIVATE_KEY,
+        })
+      : null;
 
   let simulator: SimulatorRunner | null = null;
   let wsHub: ReturnType<typeof attachMatchWsHub> | null = null;
   const isLeader = (): boolean => simulator?.isLeader() ?? false;
+
+  const pushWorker = new WicketPushWorker({
+    repository: pushRepository,
+    sender: pushSender,
+    guard: new RedisPushGuardStore(redis),
+    isLeader,
+  });
 
   const commentaryWorker = new CommentaryWorker({
     matchId: env.DEMO_MATCH_ID,
@@ -102,6 +120,10 @@ function startServer(): void {
           innings: result.ball.innings,
         });
       }
+      if (result.ball.isWicket) {
+        // Asynchronous lock-holder-only wicket alert; never blocks live broadcast.
+        pushWorker.enqueue(result.ball);
+      }
     }
     return result;
   };
@@ -133,6 +155,12 @@ function startServer(): void {
       llm,
     },
     summaries: summaryStore,
+    push: {
+      repository: pushRepository,
+      worker: pushWorker,
+      vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null,
+      rateLimiter,
+    },
     simulateBall: async (matchId: string) => {
       const result = await advanceAndPublish(matchId);
       if (result.skipped) {

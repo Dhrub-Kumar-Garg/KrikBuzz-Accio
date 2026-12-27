@@ -13,6 +13,7 @@ import { LeaderboardPanel } from './LeaderboardPanel';
 import { MatchAnnouncer } from './MatchAnnouncer';
 import { MomentumPanel } from './MomentumPanel';
 import { PredictionsPanel } from './PredictionsPanel';
+import { PushAlertsButton } from './PushAlertsButton';
 import { Scoreboard } from './Scoreboard';
 import { ScorecardPanel } from './ScorecardPanel';
 import { UnderTheHoodDrawer } from './UnderTheHoodDrawer';
@@ -137,6 +138,7 @@ function MatchCentreWorkspace() {
                 </span>
               ) : null}
             </div>
+            <PushAlertsButton />
           </div>
 
           {awaySummary ? (

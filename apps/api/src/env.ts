@@ -44,6 +44,9 @@ const rawEnvSchema = z.object({
   LLM_API_KEY: optionalNonEmptyString,
   LLM_MODEL: optionalNonEmptyString,
   LLM_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
+  VAPID_PUBLIC_KEY: optionalNonEmptyString,
+  VAPID_PRIVATE_KEY: optionalNonEmptyString,
+  VAPID_SUBJECT: optionalNonEmptyString,
 });
 
 export interface AppEnv {
@@ -72,6 +75,9 @@ export interface AppEnv {
   LLM_API_KEY: string | undefined;
   LLM_MODEL: string | undefined;
   LLM_TIMEOUT_MS: number;
+  VAPID_PUBLIC_KEY: string | undefined;
+  VAPID_PRIVATE_KEY: string | undefined;
+  VAPID_SUBJECT: string | undefined;
 }
 
 /**
@@ -142,6 +148,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     }
   }
 
+  if (Boolean(data.VAPID_PUBLIC_KEY) !== Boolean(data.VAPID_PRIVATE_KEY)) {
+    throw new Error('Both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together');
+  }
+
   return {
     NODE_ENV: data.NODE_ENV,
     INSTANCE_ID: data.INSTANCE_ID ?? `${os.hostname()}-${String(process.pid)}`,
@@ -168,5 +178,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     LLM_API_KEY: data.LLM_API_KEY,
     LLM_MODEL: data.LLM_MODEL,
     LLM_TIMEOUT_MS: data.LLM_TIMEOUT_MS,
+    VAPID_PUBLIC_KEY: data.VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY: data.VAPID_PRIVATE_KEY,
+    VAPID_SUBJECT: data.VAPID_SUBJECT,
   };
 }

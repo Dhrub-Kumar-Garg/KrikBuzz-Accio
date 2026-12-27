@@ -16,6 +16,7 @@ import type { MatchRepository } from './matches/repository.js';
 import { createMatchesRouter } from './matches/routes.js';
 import type { PredictionRepository } from './predictions/repository.js';
 import { createPredictionsRouter } from './predictions/routes.js';
+import { createPushRouter, type PushRouterOptions } from './push/routes.js';
 import { createSummaryRouter } from './summary/routes.js';
 import type { InningsSummaryStore } from './summary/worker.js';
 
@@ -32,6 +33,7 @@ export interface AppDependencies {
   chat?: Omit<ChatRouterOptions, 'auth'>;
   ask?: Omit<AskRouterOptions, 'auth'>;
   summaries?: InningsSummaryStore;
+  push?: Omit<PushRouterOptions, 'auth'>;
   simulateBall?: (matchId: string) => Promise<Ball>;
   getStats?: () => Promise<StatsResponse>;
 }
@@ -170,6 +172,16 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.summaries) {
     app.use('/api/matches', createSummaryRouter(deps.summaries));
+  }
+
+  if (deps.push && deps.auth) {
+    app.use(
+      '/api/push',
+      createPushRouter({
+        ...deps.push,
+        auth: deps.auth,
+      }),
+    );
   }
 
   app.use((_req: Request, res: Response) => {
