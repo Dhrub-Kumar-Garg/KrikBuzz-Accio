@@ -228,7 +228,11 @@ export const ballSchema = z.object({
   /** [ADDITION] 1-indexed legal delivery count within the over (0 for an illegal first ball). */
   ballInOver: z.number().int().min(0).max(6),
   legalBall: z.boolean(),
+  /** [ADDITION] Optional team & non-striker fields for exact client-side match rewind scoring. */
+  battingTeam: z.string().min(1).optional(),
+  bowlingTeam: z.string().min(1).optional(),
   batter: z.string().min(1),
+  nonStriker: z.string().min(1).optional(),
   bowler: z.string().min(1),
   runsOffBat: z.number().int().min(0).max(6),
   extras: z.number().int().nonnegative(),

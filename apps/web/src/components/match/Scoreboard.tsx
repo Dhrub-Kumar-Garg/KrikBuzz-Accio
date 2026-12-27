@@ -33,6 +33,9 @@ export function Scoreboard() {
     lastError,
     tvDelaySeconds,
     tvDelayBuffering,
+    isRewinding,
+    newBallsWhileRewound,
+    exitRewind,
     retryConnection,
   } = useMatch();
   const { user, api, token } = useAuth();
@@ -162,13 +165,15 @@ export function Scoreboard() {
 
   const thisOver = activeInnings?.thisOver ?? [];
   const effectiveState = isShowingCachedData ? 'offline' : connectionState;
-  const offlineLabel =
-    effectiveState === 'offline' && cachedAtIso !== null
+  const offlineLabel = isRewinding
+    ? 'Rewind'
+    : effectiveState === 'offline' && cachedAtIso !== null
       ? formatOfflineUpdatedLabel(cachedAtIso)
       : STATUS_LABELS[effectiveState];
 
-  const statusClass =
-    effectiveState === 'live'
+  const statusClass = isRewinding
+    ? 'kb-sb-status kb-sb-status--rewind'
+    : effectiveState === 'live'
       ? 'kb-sb-status kb-sb-status--live'
       : effectiveState === 'offline'
         ? 'kb-sb-status kb-sb-status--offline'
@@ -199,13 +204,21 @@ export function Scoreboard() {
             </span>
             <span className="kb-sb-meta">
               Innings {match.currentInnings} · Cycle {match.cycle} · Seq {lastSeq}
-              {tvDelaySeconds > 0
-                ? tvDelayBuffering
-                  ? ` · Buffering ${String(tvDelaySeconds)}s`
-                  : ` · Delayed ${String(tvDelaySeconds)}s`
-                : ''}
+              {isRewinding
+                ? newBallsWhileRewound > 0
+                  ? ` · Socket ${STATUS_LABELS[effectiveState]} (+${String(newBallsWhileRewound)} new)`
+                  : ` · Socket ${STATUS_LABELS[effectiveState]}`
+                : tvDelaySeconds > 0
+                  ? tvDelayBuffering
+                    ? ` · Buffering ${String(tvDelaySeconds)}s`
+                    : ` · Delayed ${String(tvDelaySeconds)}s`
+                  : ''}
             </span>
-            {effectiveState === 'offline' || effectiveState === 'reconnecting' ? (
+            {isRewinding ? (
+              <Button variant="primary" size="sm" onClick={exitRewind}>
+                Back to live
+              </Button>
+            ) : effectiveState === 'offline' || effectiveState === 'reconnecting' ? (
               <Button variant="secondary" size="sm" onClick={retryConnection}>
                 Retry
               </Button>

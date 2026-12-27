@@ -202,7 +202,7 @@ function InningsBlock({ innings }: { innings: InningsScorecard }) {
 }
 
 export function ScorecardPanel() {
-  const { scorecard, match, snapshotLoaded, lastError } = useMatch();
+  const { scorecard, match, isRewinding, snapshotLoaded, lastError } = useMatch();
 
   if (!scorecard || !match) {
     return (
@@ -244,7 +244,11 @@ export function ScorecardPanel() {
     >
       <SectionHeader
         title="Scorecard"
-        meta={scorecard.result ? scorecard.result.summary : `Cycle ${String(match.cycle)}`}
+        meta={
+          scorecard.result
+            ? `${scorecard.result.summary}${isRewinding ? ' · Rewind' : ''}`
+            : `Cycle ${String(match.cycle)}${isRewinding ? ' · Rewind' : ''}`
+        }
       />
       <PanelStatusBanner />
 

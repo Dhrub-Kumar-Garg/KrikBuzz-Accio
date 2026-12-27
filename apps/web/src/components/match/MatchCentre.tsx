@@ -11,6 +11,7 @@ import { ChatPanel } from './ChatPanel';
 import { CommentaryPanel } from './CommentaryPanel';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { MatchAnnouncer } from './MatchAnnouncer';
+import { MatchRewindBar } from './MatchRewindBar';
 import { MomentumPanel } from './MomentumPanel';
 import { PredictionsPanel } from './PredictionsPanel';
 import { PushAlertsButton } from './PushAlertsButton';
@@ -135,6 +136,8 @@ function MatchCentreWorkspace() {
             </div>
             <PushAlertsButton />
           </div>
+
+          <MatchRewindBar />
 
           {awaySummary ? (
             <div className="kb-away-banner">

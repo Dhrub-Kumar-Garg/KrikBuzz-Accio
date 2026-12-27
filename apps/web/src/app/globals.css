@@ -1856,3 +1856,113 @@ a:hover {
   border-radius: var(--radius-sm);
   font-size: 13px;
 }
+
+/* Match Rewind Bar (flat editorial, hairline rules, zero gradients) */
+.kb-sb-status--rewind {
+  background-color: var(--red);
+  color: #ffffff;
+  border-color: var(--red);
+}
+
+.kb-sb-status--rewind .kb-status-dot {
+  background-color: #ffffff;
+}
+
+.kb-rewind-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background-color: var(--surface);
+  border: var(--hairline);
+  border-radius: var(--radius-sm);
+}
+
+.kb-rewind-bar--active {
+  border-color: var(--red);
+  border-left: 3px solid var(--red);
+  padding-left: calc(var(--space-3) - 2px);
+}
+
+.kb-rewind-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.kb-rewind-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.kb-rewind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  background-color: var(--red);
+  color: #ffffff;
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.kb-rewind-slider-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.kb-rewind-slider {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--green-fill);
+  cursor: pointer;
+}
+
+.kb-rewind-bar--active .kb-rewind-slider {
+  accent-color: var(--red);
+}
+
+.kb-rewind-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.kb-rewind-select-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kb-rewind-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-2);
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.kb-rewind-select:disabled {
+  color: var(--ink-secondary);
+  background-color: var(--surface-subtle);
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .kb-rewind-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

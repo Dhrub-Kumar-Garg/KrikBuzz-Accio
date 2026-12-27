@@ -35,8 +35,16 @@ function computeNextPredictableOver(
 }
 
 export function PredictionsPanel() {
-  const { match, balls, snapshotLoaded, lastOverScored, tvDelaySeconds, setTvDelaySeconds } =
-    useMatch();
+  const {
+    match,
+    balls,
+    snapshotLoaded,
+    lastOverScored,
+    tvDelaySeconds,
+    setTvDelaySeconds,
+    isRewinding,
+    exitRewind,
+  } = useMatch();
   const { user, token, api, openAuthDialog } = useAuth();
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>('6-10');
   const [submitting, setSubmitting] = useState(false);
@@ -49,6 +57,7 @@ export function PredictionsPanel() {
   const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const isTvDelayed = tvDelaySeconds > 0;
+  const isPredictionPaused = isTvDelayed || isRewinding;
 
   const hasBallInCurrentOver = useMemo(() => {
     if (!match) return false;
@@ -141,7 +150,7 @@ export function PredictionsPanel() {
   };
 
   const handleSubmit = async (): Promise<void> => {
-    if (!match || !targetOver || isTvDelayed) return;
+    if (!match || !targetOver || isPredictionPaused) return;
     if (!user || !token) {
       openAuthDialog('login');
       return;
@@ -236,7 +245,19 @@ export function PredictionsPanel() {
       />
       <PanelStatusBanner panelError={historyError} onRetry={() => void loadMine()} />
 
-      {isTvDelayed ? (
+      {isRewinding ? (
+        <div className="kb-tv-sync-notice">
+          Predictions are disabled while rewound so picks cannot trail live play.{' '}
+          <button
+            type="button"
+            className="kb-chip-btn"
+            style={{ marginLeft: '4px' }}
+            onClick={exitRewind}
+          >
+            Back to live
+          </button>
+        </div>
+      ) : isTvDelayed ? (
         <div className="kb-tv-sync-notice">
           Predictions are disabled while TV sync delay ({tvDelaySeconds}s) is active so picks cannot
           trail live play.{' '}
@@ -293,7 +314,7 @@ export function PredictionsPanel() {
                   className="kb-segment"
                   aria-checked={selected}
                   tabIndex={selected ? 0 : -1}
-                  disabled={existingForTarget !== null || submitting || isTvDelayed}
+                  disabled={existingForTarget !== null || submitting || isPredictionPaused}
                   onClick={() => {
                     setSelectedBucket(bucket);
                   }}
@@ -317,16 +338,18 @@ export function PredictionsPanel() {
               variant="primary"
               size="sm"
               loading={submitting}
-              disabled={isTvDelayed}
+              disabled={isPredictionPaused}
               onClick={() => {
                 void handleSubmit();
               }}
             >
-              {isTvDelayed
-                ? `Disabled (${String(tvDelaySeconds)}s delay)`
-                : user
-                  ? `Predict ${selectedBucket}`
-                  : 'Sign in to predict'}
+              {isRewinding
+                ? 'Disabled (Rewind active)'
+                : isTvDelayed
+                  ? `Disabled (${String(tvDelaySeconds)}s delay)`
+                  : user
+                    ? `Predict ${selectedBucket}`
+                    : 'Sign in to predict'}
             </Button>
           )}
         </>

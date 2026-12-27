@@ -18,7 +18,7 @@ export interface CommentaryPanelProps {
 }
 
 export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
-  const { balls, summaries, tvDelaySeconds, snapshotLoaded, lastError } = useMatch();
+  const { balls, summaries, tvDelaySeconds, isRewinding, snapshotLoaded, lastError } = useMatch();
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const [frozenMaxSeq, setFrozenMaxSeq] = useState<number | null>(null);
@@ -89,7 +89,11 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
     [summaries],
   );
 
-  const metaSuffix = tvDelaySeconds > 0 ? ` · Delayed ${String(tvDelaySeconds)}s` : '';
+  const metaSuffix = isRewinding
+    ? ' · Rewind'
+    : tvDelaySeconds > 0
+      ? ` · Delayed ${String(tvDelaySeconds)}s`
+      : '';
 
   return (
     <section

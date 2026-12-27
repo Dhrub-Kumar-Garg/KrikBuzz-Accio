@@ -19,15 +19,22 @@ import {
 } from '@/lib/insightsHelpers';
 import { MatchConnection } from '@/lib/matchConnection';
 import { createInitialMatchState, type MatchState } from '@/lib/matchState';
+import { computeRewindState } from '@/lib/rewindHelpers';
 
 const MAX_HISTORY_MS = 45_000;
 
 export interface MatchContextValue extends MatchState {
   liveLastSeq: number;
+  liveBalls: Ball[];
+  isRewinding: boolean;
+  rewindSeq: number | null;
+  newBallsWhileRewound: number;
   tvDelaySeconds: TvSyncDelaySeconds;
   tvDelayBuffering: boolean;
   simulatingOfflineUntilMs: number | null;
   setTvDelaySeconds: (seconds: TvSyncDelaySeconds) => void;
+  setRewindSeq: (seq: number | null) => void;
+  exitRewind: () => void;
   retryConnection: () => void;
   dismissAwaySummary: () => void;
   simulateLostNetwork: (durationMs?: number) => void;
@@ -50,11 +57,39 @@ export interface MatchProviderProps {
  */
 export function MatchProvider({ matchId, api = defaultApiClient, children }: MatchProviderProps) {
   const [rawState, setRawState] = useState<MatchState>(() => createInitialMatchState(matchId));
-  const [tvDelaySeconds, setTvDelaySeconds] = useState<TvSyncDelaySeconds>(0);
+  const [tvDelaySeconds, setTvDelaySecondsRaw] = useState<TvSyncDelaySeconds>(0);
+  const [rewindSeq, setRewindSeqRaw] = useState<number | null>(null);
   const [tickMs, setTickMs] = useState<number>(() => Date.now());
   const [simulatingOfflineUntilMs, setSimulatingOfflineUntilMs] = useState<number | null>(null);
   const connectionRef = useRef<MatchConnection | null>(null);
   const historyRef = useRef<TimestampedEntry<MatchState>[]>([]);
+  const lastCycleVersionRef = useRef<number>(0);
+
+  // Exit rewind cleanly when a new demo cycle replaces current-cycle balls.
+  useEffect(() => {
+    if (rawState.cycleChangeVersion > lastCycleVersionRef.current) {
+      lastCycleVersionRef.current = rawState.cycleChangeVersion;
+      setRewindSeqRaw(null);
+    }
+  }, [rawState.cycleChangeVersion]);
+
+  const setTvDelaySeconds = useCallback((seconds: TvSyncDelaySeconds): void => {
+    if (seconds > 0) {
+      setRewindSeqRaw(null);
+    }
+    setTvDelaySecondsRaw(seconds);
+  }, []);
+
+  const setRewindSeq = useCallback((seq: number | null): void => {
+    if (seq !== null) {
+      setTvDelaySecondsRaw(0);
+    }
+    setRewindSeqRaw(seq);
+  }, []);
+
+  const exitRewind = useCallback((): void => {
+    setRewindSeqRaw(null);
+  }, []);
 
   useEffect(() => {
     historyRef.current = [];
@@ -144,12 +179,50 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
     return selectDelayedSnapshot(historyRef.current, tvDelaySeconds, tickMs, rawState);
   }, [rawState, tvDelaySeconds, tickMs]);
 
+  const rewindComputed = useMemo(() => {
+    if (rewindSeq === null || !rawState.roster || !rawState.match) {
+      return null;
+    }
+    return computeRewindState(
+      rawState.balls,
+      rawState.roster,
+      rawState.match.totalOvers,
+      rewindSeq,
+      rawState.scorecard,
+    );
+  }, [rewindSeq, rawState.balls, rawState.roster, rawState.match, rawState.scorecard]);
+
   const value = useMemo<MatchContextValue>(() => {
     const view = delayedSelection.value;
+    const isRewinding = rewindComputed !== null;
+    const activeMatch =
+      rewindComputed && rawState.match
+        ? {
+            ...rawState.match,
+            currentInnings: rewindComputed.activeBall.innings,
+            currentOver: rewindComputed.activeBall.over,
+            latestSeq: rewindComputed.activeBall.seq,
+            scoreboard: rewindComputed.scorecard.scoreboard,
+          }
+        : view.match;
+    const visibleSummaries = rewindComputed
+      ? rawState.summaries.filter((summary) => {
+          const innScore = rewindComputed.scorecard.innings.find(
+            (item) => item.innings === summary.innings,
+          );
+          return innScore?.isComplete === true;
+        })
+      : view.summaries;
+
     return {
       // Delayed content fields move together (score, feed, commentary, summaries, chat).
       ...view,
-      // Real-time connection diagnostics never lag behind TV sync delay.
+      // When rewound, scoreboard, scorecard, feed, and summaries strictly reflect balls <= rewindSeq.
+      match: activeMatch,
+      scorecard: rewindComputed ? rewindComputed.scorecard : view.scorecard,
+      balls: rewindComputed ? rewindComputed.ballsUpToPoint : view.balls,
+      summaries: visibleSummaries,
+      // Real-time connection diagnostics never lag behind TV sync delay or rewind.
       connectionState: rawState.connectionState,
       isShowingCachedData: rawState.isShowingCachedData,
       cachedAtIso: rawState.cachedAtIso,
@@ -163,12 +236,18 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
       leaderboard: rawState.leaderboard,
       overScoredEvents: rawState.overScoredEvents,
       lastOverScored: rawState.lastOverScored,
-      lastSeq: view.lastSeq,
+      lastSeq: rewindComputed ? rewindComputed.activeBall.seq : view.lastSeq,
       liveLastSeq: rawState.lastSeq,
+      liveBalls: rawState.balls,
+      isRewinding,
+      rewindSeq: isRewinding ? rewindComputed.activeBall.seq : null,
+      newBallsWhileRewound: rewindComputed ? rewindComputed.newBallsCount : 0,
       tvDelaySeconds,
       tvDelayBuffering: delayedSelection.isBuffering,
       simulatingOfflineUntilMs,
       setTvDelaySeconds,
+      setRewindSeq,
+      exitRewind,
       retryConnection,
       dismissAwaySummary,
       simulateLostNetwork,
@@ -177,9 +256,13 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
     };
   }, [
     delayedSelection,
+    rewindComputed,
     rawState,
     tvDelaySeconds,
     simulatingOfflineUntilMs,
+    setTvDelaySeconds,
+    setRewindSeq,
+    exitRewind,
     retryConnection,
     dismissAwaySummary,
     simulateLostNetwork,
