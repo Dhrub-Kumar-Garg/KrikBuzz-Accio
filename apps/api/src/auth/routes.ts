@@ -7,15 +7,20 @@ import {
   meResponseSchema,
   signupRequestSchema,
 } from '@krikbuzz/shared';
+import type { RateLimiter } from '../rateLimit/redisRateLimiter.js';
 import { signJwt } from './jwt.js';
 import { createRequireAuth, getAuthUser } from './middleware.js';
 import { consumeDummyPasswordCheck, hashPassword, verifyPassword } from './password.js';
 import { DuplicateEmailError, type UserRepository } from './repository.js';
 
+export const LOGIN_RATE_LIMIT_MAX = 10;
+export const LOGIN_RATE_LIMIT_WINDOW_SECONDS = 60;
+
 export interface AuthDependencies {
   users: UserRepository;
   jwtSecret: string;
   jwtExpiresIn: string;
+  loginRateLimiter?: RateLimiter;
 }
 
 export function createAuthRouter(deps: AuthDependencies): Router {
@@ -74,6 +79,25 @@ export function createAuthRouter(deps: AuthDependencies): Router {
           }),
         );
         return;
+      }
+
+      if (deps.loginRateLimiter) {
+        const clientIp = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+        const limitKey = `ratelimit:login:${clientIp}:${parsed.data.email}`;
+        const limitResult = await deps.loginRateLimiter.consume(
+          limitKey,
+          LOGIN_RATE_LIMIT_MAX,
+          LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+        );
+        if (!limitResult.allowed) {
+          res.setHeader('Retry-After', String(limitResult.retryAfterSeconds));
+          res.status(429).json(
+            apiErrorResponseSchema.parse({
+              error: 'Too many login attempts. Please try again later.',
+            }),
+          );
+          return;
+        }
       }
 
       const storedUser = await deps.users.findByEmail(parsed.data.email);

@@ -5,10 +5,23 @@ import {
   ballsResponseSchema,
   matchIdParamsSchema,
   matchesResponseSchema,
+  simulateBallRequestSchema,
+  simulateBallResponseSchema,
+  type Ball,
 } from '@krikbuzz/shared';
+import { createRequireAuth, requireRole } from '../auth/middleware.js';
+import type { AuthDependencies } from '../auth/routes.js';
+import { MatchNotFoundError } from '../simulator/engine.js';
 import type { MatchRepository } from './repository.js';
 
-export function createMatchesRouter(matches: MatchRepository): Router {
+export interface MatchesRouterOptions {
+  matches: MatchRepository;
+  auth?: AuthDependencies;
+  simulateBall?: (matchId: string) => Promise<Ball>;
+}
+
+export function createMatchesRouter(options: MatchesRouterOptions): Router {
+  const { matches, auth, simulateBall } = options;
   const router = Router();
 
   router.get('/', (_req: Request, res: Response, next: NextFunction) => {
@@ -66,6 +79,44 @@ export function createMatchesRouter(matches: MatchRepository): Router {
       res.status(200).json(ballsResponseSchema.parse({ balls }));
     })().catch(next);
   });
+
+  if (auth && simulateBall) {
+    const requireAuth = createRequireAuth(auth.users, auth.jwtSecret);
+    router.post(
+      '/:id/simulate',
+      requireAuth,
+      requireRole('admin'),
+      (req: Request, res: Response, next: NextFunction) => {
+        void (async () => {
+          const params = matchIdParamsSchema.safeParse(req.params);
+          if (!params.success) {
+            res.status(400).json(apiErrorResponseSchema.parse({ error: 'Invalid match id' }));
+            return;
+          }
+
+          const bodyResult = simulateBallRequestSchema.safeParse(req.body ?? {});
+          if (!bodyResult.success) {
+            res.status(400).json(
+              apiErrorResponseSchema.parse({
+                error: 'Invalid simulate payload',
+                details: bodyResult.error.flatten().fieldErrors,
+              }),
+            );
+            return;
+          }
+
+          const ball = await simulateBall(params.data.id);
+          res.status(200).json(simulateBallResponseSchema.parse({ ball }));
+        })().catch((error: unknown) => {
+          if (error instanceof MatchNotFoundError) {
+            res.status(404).json(apiErrorResponseSchema.parse({ error: 'Match not found' }));
+            return;
+          }
+          next(error);
+        });
+      },
+    );
+  }
 
   return router;
 }

@@ -50,10 +50,9 @@ export function ballToWsMessage(ball: Ball): WsBallMessage {
   };
 }
 
-export function persistedBallToWsMessage(ball: PersistedBall): WsBallMessage {
+export function persistedBallToBall(ball: PersistedBall): Ball {
   const mappedWicketType = ball.wicketType === 'hit_wicket' ? 'bowled' : ball.wicketType;
   return {
-    type: 'ball',
     seq: ball.seq,
     matchId: ball.matchId,
     cycle: ball.cycle,
@@ -72,8 +71,15 @@ export function persistedBallToWsMessage(ball: PersistedBall): WsBallMessage {
     dismissedBatter: ball.playerOut,
     commentary: ball.commentary,
     timestamp: ball.serverTs,
-    server_ts: ball.serverTs,
     scoreboard: ball.scoreboard,
+  };
+}
+
+export function persistedBallToWsMessage(ball: PersistedBall): WsBallMessage {
+  return {
+    type: 'ball',
+    ...persistedBallToBall(ball),
+    server_ts: ball.serverTs,
   };
 }
 

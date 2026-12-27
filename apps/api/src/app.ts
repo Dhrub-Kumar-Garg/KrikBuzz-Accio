@@ -6,6 +6,7 @@ import {
   healthResponseSchema,
   healthUnavailableResponseSchema,
 } from '@krikbuzz/shared';
+import type { Ball } from '@krikbuzz/shared';
 import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
 import type { MatchRepository } from './matches/repository.js';
 import { createMatchesRouter } from './matches/routes.js';
@@ -19,6 +20,7 @@ export interface AppDependencies {
   bodyLimit: string;
   auth?: AuthDependencies;
   matches?: MatchRepository;
+  simulateBall?: (matchId: string) => Promise<Ball>;
 }
 
 interface HttpBodyParserError {
@@ -47,6 +49,8 @@ export function createApp(deps: AppDependencies): Express {
   const allowedOrigins = new Set(deps.corsOrigins);
 
   app.disable('x-powered-by');
+  // Trust the single NGINX reverse-proxy hop so req.ip reflects the real client IP for rate limiting.
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({
@@ -100,7 +104,14 @@ export function createApp(deps: AppDependencies): Express {
   }
 
   if (deps.matches) {
-    app.use('/api/matches', createMatchesRouter(deps.matches));
+    app.use(
+      '/api/matches',
+      createMatchesRouter({
+        matches: deps.matches,
+        ...(deps.auth ? { auth: deps.auth } : {}),
+        ...(deps.simulateBall ? { simulateBall: deps.simulateBall } : {}),
+      }),
+    );
   }
 
   app.use((_req: Request, res: Response) => {

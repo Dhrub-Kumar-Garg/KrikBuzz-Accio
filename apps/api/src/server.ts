@@ -4,10 +4,15 @@ import { PostgresUserRepository } from './auth/repository.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
 import { PostgresMatchRepository } from './matches/repository.js';
+import { createRedisEvalClient, RedisRateLimiter } from './rateLimit/redisRateLimiter.js';
 import { RedisMatchEventBus } from './realtime/eventBus.js';
-import { attachMatchWsHub, persistedBallToWsMessage } from './realtime/wsHub.js';
+import {
+  attachMatchWsHub,
+  persistedBallToBall,
+  persistedBallToWsMessage,
+} from './realtime/wsHub.js';
 import { checkRedisConnection, createRedisClient } from './redis.js';
-import { advanceOneBall } from './simulator/engine.js';
+import { advanceOneBall, type AdvanceBallResult } from './simulator/engine.js';
 import { createRedisLockClient, RedisLeaderLock } from './simulator/redisLock.js';
 import { DEFAULT_LOCK_TTL_MS, SimulatorRunner } from './simulator/runner.js';
 
@@ -31,6 +36,18 @@ function startServer(): void {
   const users = new PostgresUserRepository(pool);
   const matches = new PostgresMatchRepository(pool);
   const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
+  const loginRateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
+
+  const advanceAndPublish = async (
+    matchId: string,
+    minGapMs?: number,
+  ): Promise<AdvanceBallResult> => {
+    const result = await advanceOneBall(pool, matchId, minGapMs !== undefined ? { minGapMs } : {});
+    if (!result.skipped) {
+      await eventBus.publish(result.ball.matchId, persistedBallToWsMessage(result.ball));
+    }
+    return result;
+  };
 
   const app = createApp({
     checkPostgres: () => checkPostgresConnection(pool, env.HEALTH_CHECK_TIMEOUT_MS),
@@ -41,8 +58,16 @@ function startServer(): void {
       users,
       jwtSecret: env.JWT_SECRET,
       jwtExpiresIn: env.JWT_EXPIRES_IN,
+      loginRateLimiter,
     },
     matches,
+    simulateBall: async (matchId: string) => {
+      const result = await advanceAndPublish(matchId);
+      if (result.skipped) {
+        throw new Error('Unexpected skip during admin simulate');
+      }
+      return persistedBallToBall(result.ball);
+    },
   });
 
   const server = http.createServer(app);
@@ -59,9 +84,7 @@ function startServer(): void {
       matchId: env.DEMO_MATCH_ID,
       intervalMs: env.SIMULATOR_INTERVAL_MS,
       lock,
-      advance: (matchId, minGapMs) => advanceOneBall(pool, matchId, { minGapMs }),
-      onBall: (result) =>
-        eventBus.publish(result.ball.matchId, persistedBallToWsMessage(result.ball)),
+      advance: (matchId, minGapMs) => advanceAndPublish(matchId, minGapMs),
     });
   }
 
