@@ -1,0 +1,114 @@
+import cors from 'cors';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import {
+  apiErrorResponseSchema,
+  healthResponseSchema,
+  healthUnavailableResponseSchema,
+} from '@krikbuzz/shared';
+
+export type DependencyProbe = () => Promise<boolean>;
+
+export interface AppDependencies {
+  checkPostgres: DependencyProbe;
+  checkRedis: DependencyProbe;
+  corsOrigins: readonly string[];
+  bodyLimit: string;
+}
+
+interface HttpBodyParserError {
+  status?: number;
+  type?: string;
+}
+
+function isBodyParserError(value: unknown): value is HttpBodyParserError {
+  return typeof value === 'object' && value !== null;
+}
+
+async function runProbeSafely(probe: DependencyProbe): Promise<boolean> {
+  try {
+    return await probe();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Builds the Express application without binding a network port.
+ * Dependencies are injected so HTTP routes and middleware are testable in isolation.
+ */
+export function createApp(deps: AppDependencies): Express {
+  const app = express();
+  const allowedOrigins = new Set(deps.corsOrigins);
+
+  app.disable('x-powered-by');
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    }),
+  );
+
+  app.use(express.json({ limit: deps.bodyLimit }));
+
+  app.get('/api/health', (_req: Request, res: Response, next: NextFunction) => {
+    void (async () => {
+      const [postgresOk, redisOk] = await Promise.all([
+        runProbeSafely(deps.checkPostgres),
+        runProbeSafely(deps.checkRedis),
+      ]);
+
+      if (postgresOk && redisOk) {
+        res.status(200).json(healthResponseSchema.parse({ status: 'ok' }));
+        return;
+      }
+
+      res.status(503).json(
+        healthUnavailableResponseSchema.parse({
+          status: 'error',
+          checks: {
+            postgres: postgresOk ? 'ok' : 'error',
+            redis: redisOk ? 'ok' : 'error',
+          },
+        }),
+      );
+    })().catch(next);
+  });
+
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json(apiErrorResponseSchema.parse({ error: 'Not found' }));
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (isBodyParserError(err)) {
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        res.status(413).json(apiErrorResponseSchema.parse({ error: 'Request body too large' }));
+        return;
+      }
+      if (err.type === 'entity.parse.failed' || err.status === 400) {
+        res.status(400).json(apiErrorResponseSchema.parse({ error: 'Malformed JSON body' }));
+        return;
+      }
+    }
+
+    console.error('Unhandled API error:', err);
+    res.status(500).json(apiErrorResponseSchema.parse({ error: 'Internal server error' }));
+  });
+
+  return app;
+}
