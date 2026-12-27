@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { createApp } from './app.js';
 import { PostgresUserRepository } from './auth/repository.js';
+import { PostgresChatRepository } from './chat/repository.js';
 import {
   buildValidationContextFromRoster,
   CommentaryWorker,
@@ -43,8 +44,9 @@ function startServer(): void {
   const users = new PostgresUserRepository(pool);
   const matches = new PostgresMatchRepository(pool);
   const predictions = new PostgresPredictionRepository(pool);
+  const chat = new PostgresChatRepository(pool);
   const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
-  const loginRateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
+  const rateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
   const llm = createLlmAdapterFromEnv(env);
   const commentaryStore = new PostgresCommentaryStore(pool);
 
@@ -90,10 +92,18 @@ function startServer(): void {
       users,
       jwtSecret: env.JWT_SECRET,
       jwtExpiresIn: env.JWT_EXPIRES_IN,
-      loginRateLimiter,
+      loginRateLimiter: rateLimiter,
     },
     matches,
     predictions,
+    chat: {
+      chat,
+      eventBus,
+      rateLimiter,
+      llm,
+      rateLimitMax: env.CHAT_RATE_LIMIT_MAX,
+      rateLimitWindowSeconds: env.CHAT_RATE_LIMIT_WINDOW_SECONDS,
+    },
     simulateBall: async (matchId: string) => {
       const result = await advanceAndPublish(matchId);
       if (result.skipped) {

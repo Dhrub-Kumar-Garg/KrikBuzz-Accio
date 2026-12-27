@@ -368,17 +368,17 @@ export type LeaderboardResponse = z.infer<typeof leaderboardResponseSchema>;
 
 /** BRIEF.md contract: POST /api/matches/:id/chat { text }. */
 export const createChatMessageRequestSchema = z.object({
-  text: z.string().trim().min(1).max(500),
+  text: z.string().trim().min(1).max(280),
 });
 export type CreateChatMessageRequest = z.infer<typeof createChatMessageRequestSchema>;
 
-/** [ADDITION] Persisted chat message payload. */
+/** [ADDITION] Persisted chat message payload (plain text). */
 export const chatMessageSchema = z.object({
   id: z.string().uuid(),
   matchId: matchIdSchema,
   userId: z.string().uuid(),
   userName: z.string().min(1),
-  text: z.string().min(1).max(500),
+  text: z.string().min(1).max(280),
   createdAt: z.string().datetime(),
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
@@ -388,6 +388,18 @@ export const createChatMessageResponseSchema = z.object({
   message: chatMessageSchema,
 });
 export type CreateChatMessageResponse = z.infer<typeof createChatMessageResponseSchema>;
+
+/** [ADDITION] Query params for GET /api/matches/:id/chat?limit=50. */
+export const chatMessagesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type ChatMessagesQuery = z.infer<typeof chatMessagesQuerySchema>;
+
+/** [ADDITION] Envelope for GET /api/matches/:id/chat response. */
+export const chatMessagesResponseSchema = z.object({
+  messages: z.array(chatMessageSchema),
+});
+export type ChatMessagesResponse = z.infer<typeof chatMessagesResponseSchema>;
 
 // ---------------------------------------------------------------------------
 // 7. POST /api/matches/:id/ask
@@ -551,9 +563,9 @@ export const llmCommentaryOutputSchema = z.object({
 });
 export type LlmCommentaryOutput = z.infer<typeof llmCommentaryOutputSchema>;
 
-/** [ADDITION] M5: AI chat moderation verdict. */
+/** [ADDITION] M5: AI chat moderation classifier output. */
 export const llmModerationOutputSchema = z.object({
-  allowed: z.boolean(),
+  flagged: z.boolean(),
   reason: z.string().trim().min(1).max(200),
 });
 export type LlmModerationOutput = z.infer<typeof llmModerationOutputSchema>;
