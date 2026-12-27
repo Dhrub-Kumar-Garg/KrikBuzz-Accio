@@ -192,7 +192,14 @@ export type MatchesResponse = z.infer<typeof matchesResponseSchema>;
 
 /** BRIEF.md contract: query param `since=<seq>` (defaults to 0 when omitted). */
 export const ballsQuerySchema = z.object({
-  since: z.coerce.number().int().nonnegative().default(0),
+  since: z.preprocess(
+    (value) => (value === undefined || value === '' ? '0' : value),
+    z
+      .string()
+      .regex(/^\d+$/, 'since must be a non-negative integer')
+      .transform((value) => Number(value))
+      .refine((value) => Number.isSafeInteger(value), 'since must be a safe integer'),
+  ),
 });
 export type BallsQuery = z.infer<typeof ballsQuerySchema>;
 
@@ -402,16 +409,25 @@ export type SimulateBallResponse = z.infer<typeof simulateBallResponseSchema>;
 export const wsQuerySchema = z.object({
   matchId: matchIdSchema,
   /** Optional last seen sequence number; when omitted, client subscribes to live balls only. */
-  since: z.coerce.number().int().nonnegative().optional(),
+  since: z.preprocess(
+    (value) => (value === undefined || value === '' ? undefined : value),
+    z
+      .string()
+      .regex(/^\d+$/, 'since must be a non-negative integer')
+      .transform((value) => Number(value))
+      .refine((value) => Number.isSafeInteger(value), 'since must be a safe integer')
+      .optional(),
+  ),
 });
 export type WsQuery = z.infer<typeof wsQuerySchema>;
 
 /**
  * BRIEF.md contract: every ball is a JSON message with `"type": "ball"` and increasing integer `"seq"`.
- * [ADDITION] All remaining ball fields are embedded flat for direct consumption.
+ * [ADDITION] All remaining ball fields are embedded flat for direct consumption; `server_ts` is set just before publish.
  */
 export const wsBallMessageSchema = ballSchema.extend({
   type: z.literal('ball'),
+  server_ts: z.string().datetime().optional(),
 });
 export type WsBallMessage = z.infer<typeof wsBallMessageSchema>;
 

@@ -7,6 +7,8 @@ import {
   healthUnavailableResponseSchema,
 } from '@krikbuzz/shared';
 import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
+import type { MatchRepository } from './matches/repository.js';
+import { createMatchesRouter } from './matches/routes.js';
 
 export type DependencyProbe = () => Promise<boolean>;
 
@@ -16,6 +18,7 @@ export interface AppDependencies {
   corsOrigins: readonly string[];
   bodyLimit: string;
   auth?: AuthDependencies;
+  matches?: MatchRepository;
 }
 
 interface HttpBodyParserError {
@@ -94,6 +97,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.auth) {
     app.use('/api/auth', createAuthRouter(deps.auth));
+  }
+
+  if (deps.matches) {
+    app.use('/api/matches', createMatchesRouter(deps.matches));
   }
 
   app.use((_req: Request, res: Response) => {

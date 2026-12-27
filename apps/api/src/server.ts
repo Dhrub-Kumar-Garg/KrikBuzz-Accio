@@ -3,11 +3,13 @@ import { createApp } from './app.js';
 import { PostgresUserRepository } from './auth/repository.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
+import { PostgresMatchRepository } from './matches/repository.js';
+import { RedisMatchEventBus } from './realtime/eventBus.js';
+import { attachMatchWsHub, persistedBallToWsMessage } from './realtime/wsHub.js';
 import { checkRedisConnection, createRedisClient } from './redis.js';
 import { advanceOneBall } from './simulator/engine.js';
 import { createRedisLockClient, RedisLeaderLock } from './simulator/redisLock.js';
 import { DEFAULT_LOCK_TTL_MS, SimulatorRunner } from './simulator/runner.js';
-import { attachWsEcho } from './ws.js';
 
 function startServer(): void {
   loadDotEnv();
@@ -25,7 +27,10 @@ function startServer(): void {
 
   const pool = createPostgresPool(env.DATABASE_URL, env.HEALTH_CHECK_TIMEOUT_MS);
   const redis = createRedisClient(env.REDIS_URL, env.HEALTH_CHECK_TIMEOUT_MS);
+  const redisSubscriber = createRedisClient(env.REDIS_URL, env.HEALTH_CHECK_TIMEOUT_MS);
   const users = new PostgresUserRepository(pool);
+  const matches = new PostgresMatchRepository(pool);
+  const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
 
   const app = createApp({
     checkPostgres: () => checkPostgresConnection(pool, env.HEALTH_CHECK_TIMEOUT_MS),
@@ -37,10 +42,14 @@ function startServer(): void {
       jwtSecret: env.JWT_SECRET,
       jwtExpiresIn: env.JWT_EXPIRES_IN,
     },
+    matches,
   });
 
   const server = http.createServer(app);
-  const wsEcho = attachWsEcho(server);
+  const wsHub = attachMatchWsHub(server, {
+    matches,
+    eventBus,
+  });
 
   let simulator: SimulatorRunner | null = null;
   if (env.ENABLE_SIMULATOR) {
@@ -51,6 +60,8 @@ function startServer(): void {
       intervalMs: env.SIMULATOR_INTERVAL_MS,
       lock,
       advance: (matchId, minGapMs) => advanceOneBall(pool, matchId, { minGapMs }),
+      onBall: (result) =>
+        eventBus.publish(result.ball.matchId, persistedBallToWsMessage(result.ball)),
     });
   }
 
@@ -68,7 +79,8 @@ function startServer(): void {
     console.info(`Received ${signal}, shutting down gracefully...`);
     const stopSimulator = simulator ? simulator.stop() : Promise.resolve();
     void stopSimulator
-      .then(() => wsEcho.close())
+      .then(() => wsHub.close())
+      .then(() => eventBus.close())
       .finally(() => {
         server.close(() => {
           void Promise.allSettled([pool.end(), redis.quit()]).finally(() => {
