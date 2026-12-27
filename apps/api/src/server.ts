@@ -24,6 +24,7 @@ import { checkRedisConnection, createRedisClient } from './redis.js';
 import { advanceOneBall, type AdvanceBallResult } from './simulator/engine.js';
 import { createRedisLockClient, RedisLeaderLock } from './simulator/redisLock.js';
 import { DEFAULT_LOCK_TTL_MS, SimulatorRunner } from './simulator/runner.js';
+import { InningsSummaryWorker, PostgresInningsSummaryStore } from './summary/worker.js';
 
 function startServer(): void {
   loadDotEnv();
@@ -51,14 +52,26 @@ function startServer(): void {
   const rateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
   const llm = createLlmAdapterFromEnv(env);
   const commentaryStore = new PostgresCommentaryStore(pool);
+  const summaryStore = new PostgresInningsSummaryStore(pool);
 
   let simulator: SimulatorRunner | null = null;
+  let wsHub: ReturnType<typeof attachMatchWsHub> | null = null;
+  const isLeader = (): boolean => simulator?.isLeader() ?? false;
+
   const commentaryWorker = new CommentaryWorker({
     matchId: env.DEMO_MATCH_ID,
     llm,
     store: commentaryStore,
     eventBus,
-    isLeader: () => simulator?.isLeader() ?? false,
+    isLeader,
+    timeoutMs: env.LLM_TIMEOUT_MS,
+  });
+
+  const summaryWorker = new InningsSummaryWorker({
+    llm,
+    store: summaryStore,
+    eventBus,
+    isLeader,
     timeoutMs: env.LLM_TIMEOUT_MS,
   });
 
@@ -75,12 +88,23 @@ function startServer(): void {
           ...result.overSettlement,
         });
       }
-      // Enqueue commentary after ball broadcast and never await so AI cannot block live cadence.
+      // Enqueue commentary & innings summary after broadcast without blocking live cadence.
       commentaryWorker.enqueue({
         matchId: result.ball.matchId,
         ball: result.ball,
         context: buildValidationContextFromRoster(result.ball, result.roster),
       });
+      if (result.inningsCompleted) {
+        const innScorecard = result.scorecard.innings[result.ball.innings - 1];
+        if (innScorecard) {
+          summaryWorker.enqueue({
+            matchId: result.ball.matchId,
+            cycle: result.ball.cycle,
+            innings: result.ball.innings,
+            scorecard: innScorecard,
+          });
+        }
+      }
     }
     return result;
   };
@@ -118,10 +142,16 @@ function startServer(): void {
       }
       return persistedBallToBall(result.ball);
     },
+    getStats: async () => ({
+      instanceId: env.INSTANCE_ID,
+      connectedClients: wsHub?.getConnectedClients() ?? 0,
+      lastSeq: (await matches.getLatestSeq(env.DEMO_MATCH_ID)) ?? 0,
+      isLeader: isLeader(),
+    }),
   });
 
   const server = http.createServer(app);
-  const wsHub = attachMatchWsHub(server, {
+  wsHub = attachMatchWsHub(server, {
     matches,
     eventBus,
   });
@@ -138,7 +168,9 @@ function startServer(): void {
   }
 
   server.listen(env.PORT, env.HOST, () => {
-    console.info(`Krikbuzz API listening on http://${env.HOST}:${String(env.PORT)}`);
+    console.info(
+      `Krikbuzz API [${env.INSTANCE_ID}] listening on http://${env.HOST}:${String(env.PORT)}`,
+    );
     if (simulator) {
       simulator.start();
       commentaryWorker.start();
@@ -151,9 +183,10 @@ function startServer(): void {
   const shutdown = (signal: string): void => {
     console.info(`Received ${signal}, shutting down gracefully...`);
     const stopSimulator = simulator ? simulator.stop() : Promise.resolve();
+    const activeWsHub = wsHub;
     void stopSimulator
-      .then(() => commentaryWorker.stop())
-      .then(() => wsHub.close())
+      .then(() => Promise.allSettled([commentaryWorker.stop(), summaryWorker.waitForIdle()]))
+      .then(() => activeWsHub.close())
       .then(() => eventBus.close())
       .finally(() => {
         server.close(() => {

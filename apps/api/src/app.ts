@@ -5,8 +5,10 @@ import {
   apiErrorResponseSchema,
   healthResponseSchema,
   healthUnavailableResponseSchema,
+  statsResponseSchema,
+  type Ball,
+  type StatsResponse,
 } from '@krikbuzz/shared';
-import type { Ball } from '@krikbuzz/shared';
 import { createAskRouter, type AskRouterOptions } from './ask/routes.js';
 import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
 import { createChatRouter, type ChatRouterOptions } from './chat/routes.js';
@@ -28,6 +30,7 @@ export interface AppDependencies {
   chat?: Omit<ChatRouterOptions, 'auth'>;
   ask?: Omit<AskRouterOptions, 'auth'>;
   simulateBall?: (matchId: string) => Promise<Ball>;
+  getStats?: () => Promise<StatsResponse>;
 }
 
 interface HttpBodyParserError {
@@ -105,6 +108,16 @@ export function createApp(deps: AppDependencies): Express {
       );
     })().catch(next);
   });
+
+  if (deps.getStats) {
+    const getStats = deps.getStats;
+    app.get('/api/stats', (_req: Request, res: Response, next: NextFunction) => {
+      void (async () => {
+        const stats = await getStats();
+        res.status(200).json(statsResponseSchema.parse(stats));
+      })().catch(next);
+    });
+  }
 
   if (deps.auth) {
     app.use('/api/auth', createAuthRouter(deps.auth));

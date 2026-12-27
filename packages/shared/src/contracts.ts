@@ -84,6 +84,15 @@ export const healthUnavailableResponseSchema = z.object({
 });
 export type HealthUnavailableResponse = z.infer<typeof healthUnavailableResponseSchema>;
 
+/** [ADDITION] Response for GET /api/stats exposing instance identity and WS/match metrics. */
+export const statsResponseSchema = z.object({
+  instanceId: z.string().min(1),
+  connectedClients: z.number().int().nonnegative(),
+  lastSeq: z.number().int().nonnegative(),
+  isLeader: z.boolean(),
+});
+export type StatsResponse = z.infer<typeof statsResponseSchema>;
+
 // ---------------------------------------------------------------------------
 // 2. POST /api/auth/signup & POST /api/auth/login
 // ---------------------------------------------------------------------------

@@ -2,9 +2,9 @@
 
 Single EC2 instance deployment running:
 
-- **`api`** (`apps/api/Dockerfile`): Node 22 Express API + temporary `/ws` WebSocket echo (`apps/api/src/ws.ts`, to be replaced in M3), connected to cloud Neon PostgreSQL and Upstash Redis (`rediss://`).
+- **`api1` & `api2`** (`apps/api/Dockerfile`): two Node 22 Express API + `/ws` hub instances (`INSTANCE_ID=api-1` and `INSTANCE_ID=api-2`), sharing cloud Neon PostgreSQL and Upstash Redis (`rediss://`) for pub/sub, rate limits, and leader lock (only the lock holder runs the simulator, commentary, and innings summary workers).
 - **`web`** (`apps/web/Dockerfile`): Next.js 15 standalone server.
-- **`nginx`** (`nginx:1.27-alpine`): TLS termination, HTTP → HTTPS `301` redirect, `/api`, `/ws` (WebSocket upgrade headers, `3600s` read/send timeouts, buffering disabled), and `/` routing.
+- **`nginx`** (`nginx:1.27-alpine`): TLS termination, HTTP → HTTPS `301` redirect, load balancing across `api1:4000` and `api2:4000` with `proxy_next_upstream` failover, `/api`, `/ws` (WebSocket upgrade headers, `3600s` read/send timeouts, buffering disabled), and `/` routing.
 - **`certbot`** (`certbot/certbot:v3.1.0`): Let's Encrypt certificate issuance and renewal via webroot challenge.
 
 > **Security:** Never commit `.env.prod` or real secrets to Git. Rotate any credentials previously pasted into chat (Upstash Redis password, admin password) before deploying.
@@ -133,13 +133,13 @@ echo "DOMAIN=${DOMAIN}" > /opt/krikbuzz/.env
 ```bash
 cd /opt/krikbuzz
 
-# Build and start api + web (wait until healthy)
-docker compose -f docker-compose.prod.yml build api web
-docker compose -f docker-compose.prod.yml up -d api web
+# Build and start api1, api2 + web (wait until healthy)
+docker compose -f docker-compose.prod.yml build api1 api2 web
+docker compose -f docker-compose.prod.yml up -d api1 api2 web
 
 # Run database migrations and seed demo match + admin account
-docker compose -f docker-compose.prod.yml exec api node apps/api/dist/scripts/migrate.js
-docker compose -f docker-compose.prod.yml exec api node apps/api/dist/scripts/seed.js
+docker compose -f docker-compose.prod.yml exec api1 node apps/api/dist/scripts/migrate.js
+docker compose -f docker-compose.prod.yml exec api1 node apps/api/dist/scripts/seed.js
 ```
 
 Confirm both containers report `healthy`:
@@ -229,9 +229,9 @@ ws.addEventListener('error', (e) => { console.error(e); process.exit(1); });
 ```bash
 cd /opt/krikbuzz
 git pull origin main
-docker compose -f docker-compose.prod.yml up -d --build api web
-docker compose -f docker-compose.prod.yml exec api node apps/api/dist/scripts/migrate.js
-docker compose -f docker-compose.prod.yml logs -f --tail=100 api web nginx
+docker compose -f docker-compose.prod.yml up -d --build api1 api2 web
+docker compose -f docker-compose.prod.yml exec api1 node apps/api/dist/scripts/migrate.js
+docker compose -f docker-compose.prod.yml logs -f --tail=100 api1 api2 web nginx
 ```
 
 Note: `/ws` currently serves the temporary echo handler in `apps/api/src/ws.ts` for deployment smoke testing; Milestone M3 replaces it with the match fan-out and replay hub.

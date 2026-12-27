@@ -3,7 +3,7 @@ import type { LeaderLock } from './redisLock.js';
 
 export const DEFAULT_SIMULATOR_INTERVAL_MS = 2_500;
 export const DEFAULT_MIN_BALL_GAP_MS = 2_000;
-export const DEFAULT_LOCK_TTL_MS = 10_000;
+export const DEFAULT_LOCK_TTL_MS = 8_000;
 
 export interface SimulatorRunnerOptions {
   matchId: string;

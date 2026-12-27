@@ -36,6 +36,7 @@ export interface WsHubOptions {
 
 export interface WsHubHandle {
   wss: WebSocketServer;
+  getConnectedClients: () => number;
   close: () => Promise<void>;
 }
 
@@ -469,6 +470,7 @@ export function attachMatchWsHub(server: http.Server, options: WsHubOptions): Ws
 
   return {
     wss,
+    getConnectedClients: () => wss.clients.size,
     close: async () => {
       clearInterval(heartbeat);
       for (const client of wss.clients) {

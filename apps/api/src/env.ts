@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ const optionalNonEmptyString = z.preprocess(
 
 const rawEnvSchema = z.object({
   NODE_ENV: nodeEnvSchema,
+  INSTANCE_ID: optionalNonEmptyString,
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   HOST: z.string().trim().min(1).default('0.0.0.0'),
   CORS_ORIGIN: z.string().trim().min(1).default('http://localhost:3000'),
@@ -46,6 +48,7 @@ const rawEnvSchema = z.object({
 
 export interface AppEnv {
   NODE_ENV: 'development' | 'test' | 'production';
+  INSTANCE_ID: string;
   PORT: number;
   HOST: string;
   corsOrigins: string[];
@@ -141,6 +144,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
 
   return {
     NODE_ENV: data.NODE_ENV,
+    INSTANCE_ID: data.INSTANCE_ID ?? `${os.hostname()}-${String(process.pid)}`,
     PORT: data.PORT,
     HOST: data.HOST,
     corsOrigins,
