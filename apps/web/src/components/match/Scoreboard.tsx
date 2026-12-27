@@ -313,6 +313,12 @@ export function Scoreboard() {
                     </span>
                   </span>
                 </div>
+              ) : nonStrikerName ? (
+                <span className="kb-sb-meta">
+                  {wickets >= 10 || activeInnings?.isComplete
+                    ? 'Innings complete'
+                    : 'New batter arriving'}
+                </span>
               ) : (
                 <span className="kb-sb-meta">Waiting for first delivery</span>
               )}

@@ -88,14 +88,9 @@ function MatchCentreWorkspace() {
     <div className="mc-shell">
       <MatchAnnouncer />
       <header className="mc-topbar">
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-4)' }}>
-          <Link href="/" className="kb-brand">
-            Krikbuzz Live
-          </Link>
-          <nav className="kb-nav" aria-label="Primary">
-            <Link href="/styleguide">Styleguide</Link>
-          </nav>
-        </div>
+        <Link href="/" className="kb-brand">
+          Krikbuzz Live
+        </Link>
         <div className="mc-topbar-actions">
           <UnderTheHoodDrawer />
           <AuthBar />
@@ -225,6 +220,11 @@ function MatchCentreWorkspace() {
           </div>
         </aside>
       </main>
+
+      <footer className="mc-footer">
+        <span>Simulated live T20 match feed · Mumbai Mariners vs Bengaluru Bolts</span>
+        <Link href="/styleguide">Design system</Link>
+      </footer>
     </div>
   );
 }
