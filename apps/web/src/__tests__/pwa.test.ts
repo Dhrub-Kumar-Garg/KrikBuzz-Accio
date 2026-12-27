@@ -2,8 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatchRoster } from '@krikbuzz/shared';
-import type { MatchSnapshot } from '../lib/api';
-import { MatchConnection, type NetworkMonitor, type WebSocketLike } from '../lib/matchConnection';
+import { ApiError, type MatchSnapshot } from '../lib/api';
+import {
+  MatchConnection,
+  type NetworkMonitor,
+  type TimerScheduler,
+  type WebSocketLike,
+} from '../lib/matchConnection';
 import {
   classifyCacheRequest,
   formatOfflineUpdatedLabel,
@@ -216,6 +221,135 @@ describe('PWA cache rules & offline scorecard', () => {
     expect(sockets[0]?.url).toBe('ws://test/ws?matchId=demo&since=10');
 
     sockets[0]?.triggerOpen();
+    expect(conn.getState().connectionState).toBe('live');
+
+    conn.stop();
+  });
+
+  it('stays offline (not reconnecting) in airplane mode when navigator.onLine stays true', async () => {
+    const storage = makeMemoryStorage();
+    const cachedAt = '2026-12-27T08:15:00.000Z';
+    writeCachedScorecard('demo', makeSnapshot(8, 22), cachedAt, storage);
+
+    const scheduled: (() => void)[] = [];
+    const timers: TimerScheduler = {
+      setTimeout: (fn) => {
+        scheduled.push(fn);
+        return scheduled.length as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimeout: () => undefined,
+    };
+
+    const getMatchSnapshot = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(503, 'Offline: showing cached scorecard'))
+      .mockResolvedValueOnce(makeSnapshot(10, 30));
+
+    const sockets: FakeSocket[] = [];
+    const observed: string[] = [];
+
+    const conn = new MatchConnection({
+      matchId: 'demo',
+      api: {
+        getMatchSnapshot,
+        getChatMessages: () => Promise.resolve({ messages: [] }),
+        getSummaries: () => Promise.resolve({ summaries: [] }),
+        getLeaderboard: () => Promise.resolve({ leaderboard: [] }),
+      },
+      buildWsUrl: (id, since) => `ws://test/ws?matchId=${id}&since=${String(since ?? 0)}`,
+      createSocket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+      network: {
+        isOnline: () => true,
+        subscribe: () => () => undefined,
+      },
+      timers,
+      scorecardCache: {
+        read: (id) => readCachedScorecard(id, storage),
+        write: (id, snap, iso) => {
+          writeCachedScorecard(id, snap, iso, storage);
+        },
+      },
+      onStateChange: (next) => {
+        observed.push(next.connectionState);
+      },
+    });
+
+    conn.start();
+    await flushMicrotasks();
+
+    // Must show offline with cached scorecard, never flip back to reconnecting.
+    expect(conn.getState().connectionState).toBe('offline');
+    expect(conn.getState().isShowingCachedData).toBe(true);
+    expect(observed).not.toContain('reconnecting');
+    expect(scheduled).toHaveLength(1);
+
+    // Quiet background retry automatically recovers once airplane mode turns off.
+    scheduled.shift()?.();
+    await flushMicrotasks();
+    expect(sockets).toHaveLength(1);
+    sockets[0]?.triggerOpen();
+    expect(conn.getState().connectionState).toBe('live');
+    expect(conn.getState().isShowingCachedData).toBe(false);
+
+    conn.stop();
+  });
+
+  it('transitions to offline after repeated WS drops even if navigator.onLine stays true', async () => {
+    const scheduled: (() => void)[] = [];
+    const timers: TimerScheduler = {
+      setTimeout: (fn) => {
+        scheduled.push(fn);
+        return scheduled.length as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimeout: () => undefined,
+    };
+
+    const sockets: FakeSocket[] = [];
+    const conn = new MatchConnection({
+      matchId: 'demo',
+      api: {
+        getMatchSnapshot: vi.fn().mockResolvedValue(makeSnapshot(10, 30)),
+        getChatMessages: () => Promise.resolve({ messages: [] }),
+        getSummaries: () => Promise.resolve({ summaries: [] }),
+        getLeaderboard: () => Promise.resolve({ leaderboard: [] }),
+      },
+      buildWsUrl: (id, since) => `ws://test/ws?matchId=${id}&since=${String(since ?? 0)}`,
+      createSocket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+      network: {
+        isOnline: () => true,
+        subscribe: () => () => undefined,
+      },
+      timers,
+      onStateChange: () => undefined,
+    });
+
+    conn.start();
+    await flushMicrotasks();
+    sockets[0]?.triggerOpen();
+    expect(conn.getState().connectionState).toBe('live');
+
+    // First two drops show brief reconnecting; third drop reports offline cleanly.
+    sockets[0]?.onclose?.();
+    expect(conn.getState().connectionState).toBe('reconnecting');
+    scheduled.shift()?.();
+    sockets[1]?.onclose?.();
+    expect(conn.getState().connectionState).toBe('reconnecting');
+    scheduled.shift()?.();
+    sockets[2]?.onclose?.();
+    expect(conn.getState().connectionState).toBe('offline');
+    expect(scheduled).toHaveLength(1);
+
+    // Recover automatically when connectivity returns.
+    scheduled.shift()?.();
+    sockets[3]?.triggerOpen();
     expect(conn.getState().connectionState).toBe('live');
 
     conn.stop();

@@ -1,5 +1,5 @@
 import { wsServerMessageSchema } from '@krikbuzz/shared';
-import type { KrikbuzzApiClient, MatchSnapshot } from './api';
+import { ApiError, type KrikbuzzApiClient, type MatchSnapshot } from './api';
 import { buildMatchWsUrl } from './env';
 import {
   createInitialMatchState,
@@ -348,7 +348,7 @@ export class MatchConnection {
     }
   }
 
-  private scheduleReconnect(errorMessage: string | null): void {
+  private scheduleReconnect(errorMessage: string | null, forceOffline = false): void {
     if (this.stopped) return;
     if (!this.network.isOnline()) {
       this.dispatch({
@@ -361,9 +361,12 @@ export class MatchConnection {
 
     const attempt = this.state.reconnectAttempt;
     const delayMs = computeReconnectDelayMs(attempt, this.random);
+    // Keep retrying quietly when offline is detected (SW cache header, cached data, or repeated
+    // failures where mobile browsers leave navigator.onLine=true in airplane mode).
+    const showOffline = forceOffline || this.state.isShowingCachedData || attempt >= 2;
     this.dispatch({
       type: 'CONNECTION_STATE',
-      connectionState: 'reconnecting',
+      connectionState: showOffline ? 'offline' : 'reconnecting',
       reconnectAttempt: attempt + 1,
       error: errorMessage,
     });
@@ -481,8 +484,10 @@ export class MatchConnection {
       } catch (error: unknown) {
         if (this.isStopped() || controller.signal.aborted) return;
         this.snapshotController = null;
+        const isOfflineCacheHit =
+          error instanceof ApiError && error.status === 503 && /offline/i.test(error.message);
         const loadedCache = this.hydrateCachedScorecardIfNeeded();
-        if (loadedCache) {
+        if (loadedCache || isOfflineCacheHit) {
           this.dispatch({
             type: 'CONNECTION_STATE',
             connectionState: 'offline',
@@ -490,7 +495,7 @@ export class MatchConnection {
           });
         }
         const message = error instanceof Error ? error.message : 'Failed to load match snapshot';
-        this.scheduleReconnect(message);
+        this.scheduleReconnect(message, loadedCache || isOfflineCacheHit);
         return;
       }
     }
