@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import {
   Button,
   EmptyState,
@@ -17,6 +17,18 @@ import {
   formatBallSummaryLine,
 } from '@/lib/matchFormat';
 import { ASK_SUGGESTED_QUESTIONS, resolveEvidenceBalls } from '@/lib/panelHelpers';
+import {
+  extractTranscriptFromEvent,
+  getSpeechRecognitionConstructor,
+  isSpeechRecognitionSupported,
+  isSpeechSynthesisSupported,
+  mapSpeechErrorToMessage,
+  speakText,
+  stopSpeaking,
+  VOICE_LANGUAGE_OPTIONS,
+  type SpeechRecognitionLike,
+  type VoiceLanguageCode,
+} from '@/lib/speech';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
 import { PanelStatusBanner } from './PanelStatusBanner';
@@ -41,11 +53,120 @@ export function AskPanel() {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
 
+  // Voice input / optional read-aloud state (detected client-side to avoid hydration mismatch).
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<VoiceLanguageCode>('en-IN');
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [autoRead, setAutoRead] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const baseTextRef = useRef<string>('');
+
+  useEffect(() => {
+    setVoiceSupported(isSpeechRecognitionSupported());
+    setTtsSupported(isSpeechSynthesisSupported());
+    return () => {
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+      stopSpeaking();
+    };
+  }, []);
+
+  const stopListening = (): void => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore already-stopped recognition errors.
+      }
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  };
+
+  const handleToggleMic = (): void => {
+    if (!user || !token) {
+      openAuthDialog('login');
+      return;
+    }
+    if (listening) {
+      stopListening();
+      return;
+    }
+    const Ctor = getSpeechRecognitionConstructor();
+    if (!Ctor) {
+      setVoiceSupported(false);
+      return;
+    }
+
+    setVoiceError(null);
+    baseTextRef.current = question.trim();
+
+    try {
+      const recognition = new Ctor();
+      recognition.lang = voiceLang;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event) => {
+        const { combined } = extractTranscriptFromEvent(event);
+        if (combined.length === 0) return;
+        const prefix = baseTextRef.current;
+        // Write directly into the editable textarea; never auto-submit.
+        setQuestion(prefix.length > 0 ? `${prefix} ${combined}` : combined);
+      };
+
+      recognition.onerror = (event) => {
+        const msg = mapSpeechErrorToMessage(event.error);
+        if (msg) {
+          setVoiceError(msg);
+        }
+        setListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognition.onend = () => {
+        setListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+      setListening(true);
+    } catch {
+      setVoiceError('Unable to start microphone input. Check permissions or type your question.');
+      setListening(false);
+      recognitionRef.current = null;
+    }
+  };
+
+  const handleSpeakToggle = (item: AskHistoryItem): void => {
+    if (speakingId === item.id) {
+      stopSpeaking();
+      setSpeakingId(null);
+      return;
+    }
+    setSpeakingId(item.id);
+    const started = speakText(item.answer, voiceLang, () => {
+      setSpeakingId((prev) => (prev === item.id ? null : prev));
+    });
+    if (!started) {
+      setSpeakingId(null);
+    }
+  };
+
   const submitQuestion = async (rawQuestion: string): Promise<void> => {
     if (!match) return;
     if (!user || !token) {
       openAuthDialog('login');
       return;
+    }
+    if (listening) {
+      stopListening();
     }
     const trimmed = rawQuestion.trim();
     if (trimmed.length === 0) return;
@@ -64,6 +185,13 @@ export function AskPanel() {
       };
       setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY));
       setQuestion('');
+
+      if (autoRead && ttsSupported) {
+        setSpeakingId(entry.id);
+        speakText(entry.answer, voiceLang, () => {
+          setSpeakingId((prev) => (prev === entry.id ? null : prev));
+        });
+      }
     } catch (err: unknown) {
       setLastFailedQuestion(trimmed);
       if (err instanceof ApiError) {
@@ -106,6 +234,9 @@ export function AskPanel() {
       }
     }
   };
+
+  const activeLangLabel =
+    VOICE_LANGUAGE_OPTIONS.find((opt) => opt.code === voiceLang)?.label ?? voiceLang;
 
   return (
     <section
@@ -151,6 +282,114 @@ export function AskPanel() {
         onSubmit={handleSubmit}
         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
       >
+        {voiceSupported || ttsSupported ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-2)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+              <label htmlFor="kb-ask-lang" className="sr-only">
+                Voice language
+              </label>
+              <select
+                id="kb-ask-lang"
+                value={voiceLang}
+                onChange={(event) => {
+                  const next = event.target.value === 'hi-IN' ? 'hi-IN' : 'en-IN';
+                  setVoiceLang(next);
+                }}
+                style={{
+                  height: '28px',
+                  padding: '0 8px',
+                  backgroundColor: 'var(--surface)',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 'var(--radius-sm)',
+                  fontSize: '12px',
+                  color: 'var(--ink)',
+                }}
+              >
+                {VOICE_LANGUAGE_OPTIONS.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+
+              {voiceSupported ? (
+                <Button
+                  type="button"
+                  variant={listening ? 'danger' : 'secondary'}
+                  size="sm"
+                  aria-pressed={listening}
+                  disabled={asking}
+                  onClick={handleToggleMic}
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" x2="12" y1="19" y2="22" />
+                  </svg>
+                  {listening ? 'Stop mic' : 'Speak'}
+                </Button>
+              ) : null}
+            </div>
+
+            {ttsSupported ? (
+              <label
+                htmlFor="kb-ask-autoread"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '11px',
+                  color: 'var(--ink-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  id="kb-ask-autoread"
+                  type="checkbox"
+                  checked={autoRead}
+                  onChange={(event) => {
+                    setAutoRead(event.target.checked);
+                    if (!event.target.checked) {
+                      stopSpeaking();
+                      setSpeakingId(null);
+                    }
+                  }}
+                />
+                Read answers aloud
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+
+        {listening ? (
+          <p className="font-mono" style={{ fontSize: '11px', color: 'var(--red)' }}>
+            Listening ({activeLangLabel})… review transcript below before sending.
+          </p>
+        ) : null}
+        {voiceError ? (
+          <p className="kb-chat-inline-err" role="alert">
+            {voiceError}
+          </p>
+        ) : null}
+
         <Textarea
           id="kb-ask-input"
           label="Question"
@@ -161,7 +400,7 @@ export function AskPanel() {
           onChange={(event) => {
             setQuestion(event.target.value);
           }}
-          hint="Computed strictly from stored deliveries. Limit 10/min."
+          hint="Review or edit any voice transcript before sending. Limit 10/min."
         />
         {error ? (
           <div
@@ -221,11 +460,33 @@ export function AskPanel() {
           {history.map((item) => {
             const expanded = expandedIds.has(item.id);
             const resolved = expanded ? resolveEvidenceBalls(item.evidence, balls) : null;
+            const isSpeaking = speakingId === item.id;
             return (
               <article key={item.id} className="kb-panel">
-                <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-secondary)' }}>
-                  {item.question}
-                </p>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 'var(--space-2)',
+                  }}
+                >
+                  <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                    {item.question}
+                  </p>
+                  {ttsSupported ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={isSpeaking}
+                      onClick={() => {
+                        handleSpeakToggle(item);
+                      }}
+                    >
+                      {isSpeaking ? 'Stop' : 'Read aloud'}
+                    </Button>
+                  ) : null}
+                </div>
                 <p style={{ fontSize: '13px', color: 'var(--ink)', marginTop: '4px' }}>
                   {item.answer}
                 </p>
