@@ -14,7 +14,7 @@ function formatShortTime(iso: string): string {
 }
 
 export function ChatPanel() {
-  const { match, chatMessages, upsertChatMessage } = useMatch();
+  const { match, chatMessages, tvDelaySeconds, upsertChatMessage } = useMatch();
   const { user, token, api, openAuthDialog } = useAuth();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -59,7 +59,10 @@ export function ChatPanel() {
       aria-label="Fan chat"
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
     >
-      <SectionHeader title="Fan Chat" meta={`${String(chatMessages.length)} msgs`} />
+      <SectionHeader
+        title="Fan Chat"
+        meta={`${String(chatMessages.length)} msgs${tvDelaySeconds > 0 ? ` · Delayed ${String(tvDelaySeconds)}s` : ''}`}
+      />
 
       {chatMessages.length === 0 ? (
         <EmptyState

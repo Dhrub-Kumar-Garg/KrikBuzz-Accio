@@ -125,6 +125,9 @@ export class MatchConnection {
   private state: MatchState;
   private socket: WebSocketLike | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private replayCaptureTimer: ReturnType<typeof setTimeout> | null = null;
+  private simulatedOfflineTimer: ReturnType<typeof setTimeout> | null = null;
+  private simulatingOffline = false;
   private snapshotController: AbortController | null = null;
   private unsubscribeNetwork: (() => void) | null = null;
   private stopped = false;
@@ -208,6 +211,8 @@ export class MatchConnection {
 
   retry(): void {
     if (this.stopped) return;
+    this.clearSimulatedOfflineTimer();
+    this.simulatingOffline = false;
     this.clearReconnectTimer();
     if (!this.network.isOnline()) {
       this.dispatch({
@@ -226,6 +231,32 @@ export class MatchConnection {
     void this.connectFlow();
   }
 
+  simulateLostNetwork(durationMs = 10_000): void {
+    if (this.stopped) return;
+    this.clearReconnectTimer();
+    this.clearReplayCaptureTimer();
+    this.clearSimulatedOfflineTimer();
+    this.simulatingOffline = true;
+    this.closeSocketSilently();
+    this.dispatch({
+      type: 'CONNECTION_STATE',
+      connectionState: 'offline',
+      error: `Simulated lost network (${String(Math.round(durationMs / 1000))}s)`,
+    });
+    this.simulatedOfflineTimer = this.timers.setTimeout(() => {
+      this.simulatedOfflineTimer = null;
+      if (this.stopped) return;
+      this.simulatingOffline = false;
+      this.dispatch({
+        type: 'CONNECTION_STATE',
+        connectionState: this.state.snapshotLoaded ? 'reconnecting' : 'connecting',
+        reconnectAttempt: 0,
+        error: null,
+      });
+      void this.connectFlow();
+    }, durationMs);
+  }
+
   injectAction(action: MatchAction): void {
     if (this.stopped) return;
     this.dispatch(action);
@@ -233,7 +264,10 @@ export class MatchConnection {
 
   stop(): void {
     this.stopped = true;
+    this.simulatingOffline = false;
     this.clearReconnectTimer();
+    this.clearReplayCaptureTimer();
+    this.clearSimulatedOfflineTimer();
     this.snapshotController?.abort();
     this.snapshotController = null;
     this.unsubscribeNetwork?.();
@@ -245,6 +279,20 @@ export class MatchConnection {
     if (this.reconnectTimer !== null) {
       this.timers.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+    }
+  }
+
+  private clearReplayCaptureTimer(): void {
+    if (this.replayCaptureTimer !== null) {
+      this.timers.clearTimeout(this.replayCaptureTimer);
+      this.replayCaptureTimer = null;
+    }
+  }
+
+  private clearSimulatedOfflineTimer(): void {
+    if (this.simulatedOfflineTimer !== null) {
+      this.timers.clearTimeout(this.simulatedOfflineTimer);
+      this.simulatedOfflineTimer = null;
     }
   }
 
@@ -418,16 +466,28 @@ export class MatchConnection {
 
     socket.onopen = () => {
       if (this.stopped || this.socket !== socket) return;
+      const hadAwayWindow = this.state.awayFromSeq !== null;
       this.dispatch({
         type: 'CONNECTION_STATE',
         connectionState: 'live',
         reconnectAttempt: 0,
         error: null,
       });
+      if (hadAwayWindow) {
+        this.dispatch({ type: 'BEGIN_AWAY_CAPTURE' });
+        this.clearReplayCaptureTimer();
+        this.replayCaptureTimer = this.timers.setTimeout(() => {
+          this.replayCaptureTimer = null;
+          if (!this.isStopped()) {
+            this.dispatch({ type: 'END_AWAY_CAPTURE' });
+          }
+        }, 2500);
+      }
     };
 
     socket.onmessage = (event) => {
       if (this.stopped || this.socket !== socket) return;
+      const recvMs = Date.now();
       const rawText = typeof event.data === 'string' ? event.data : '';
       if (rawText.length === 0) return;
 
@@ -445,6 +505,17 @@ export class MatchConnection {
         return;
       }
 
+      if (parsed.data.type === 'ball') {
+        const tsRaw = parsed.data.server_ts ?? parsed.data.timestamp;
+        const parsedMs = Date.parse(tsRaw);
+        if (!Number.isNaN(parsedMs)) {
+          this.dispatch({
+            type: 'SET_DELIVERY_DELAY',
+            delayMs: recvMs - parsedMs,
+          });
+        }
+      }
+
       const prevCycleVersion = this.state.cycleChangeVersion;
       this.dispatch({ type: 'WS_MESSAGE', message: parsed.data });
 
@@ -460,7 +531,7 @@ export class MatchConnection {
     };
 
     socket.onclose = () => {
-      if (this.stopped || this.socket !== socket) return;
+      if (this.stopped || this.simulatingOffline || this.socket !== socket) return;
       this.socket = null;
       this.scheduleReconnect('Live connection closed');
     };

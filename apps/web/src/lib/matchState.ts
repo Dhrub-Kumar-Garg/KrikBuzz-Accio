@@ -11,6 +11,7 @@ import type {
 } from '@krikbuzz/shared';
 import type { ConnectionState } from '../components/ui/Badge';
 import type { MatchSnapshot } from './api';
+import { buildAwaySummary, type AwaySummary } from './insightsHelpers';
 
 export const MAX_CHAT_MESSAGES = 200;
 export const MAX_OVER_SCORED_EVENTS = 100;
@@ -35,6 +36,11 @@ export interface MatchState {
   summaries: InningsSummary[];
   lastError: string | null;
   cycleChangeVersion: number;
+  lastDeliveryDelayMs: number | null;
+  awayFromSeq: number | null;
+  awayCaptureActive: boolean;
+  awayBalls: Ball[];
+  awaySummary: AwaySummary | null;
 }
 
 export type MatchAction =
@@ -45,6 +51,10 @@ export type MatchAction =
       reconnectAttempt?: number;
       error?: string | null;
     }
+  | { type: 'BEGIN_AWAY_CAPTURE' }
+  | { type: 'END_AWAY_CAPTURE' }
+  | { type: 'DISMISS_AWAY_SUMMARY' }
+  | { type: 'SET_DELIVERY_DELAY'; delayMs: number }
   | { type: 'SNAPSHOT_LOADED'; snapshot: MatchSnapshot }
   | { type: 'SEED_BALLS'; balls: readonly Ball[] }
   | { type: 'SEED_CHAT'; messages: readonly ChatMessage[] }
@@ -72,6 +82,11 @@ export function createInitialMatchState(matchId: string): MatchState {
     summaries: [],
     lastError: null,
     cycleChangeVersion: 0,
+    lastDeliveryDelayMs: null,
+    awayFromSeq: null,
+    awayCaptureActive: false,
+    awayBalls: [],
+    awaySummary: null,
   };
 }
 
@@ -157,12 +172,58 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
     case 'RESET_MATCH':
       return createInitialMatchState(action.matchId);
 
-    case 'CONNECTION_STATE':
+    case 'CONNECTION_STATE': {
+      const enteringAway =
+        state.snapshotLoaded &&
+        (action.connectionState === 'reconnecting' || action.connectionState === 'offline') &&
+        state.awayFromSeq === null;
       return {
         ...state,
         connectionState: action.connectionState,
         reconnectAttempt: action.reconnectAttempt ?? state.reconnectAttempt,
         lastError: action.error !== undefined ? action.error : state.lastError,
+        awayFromSeq: enteringAway ? state.lastSeq : state.awayFromSeq,
+        awayBalls: enteringAway ? [] : state.awayBalls,
+        awayCaptureActive: enteringAway ? false : state.awayCaptureActive,
+      };
+    }
+
+    case 'BEGIN_AWAY_CAPTURE':
+      if (state.awayFromSeq === null) {
+        return state;
+      }
+      return {
+        ...state,
+        awayCaptureActive: true,
+      };
+
+    case 'END_AWAY_CAPTURE': {
+      if (state.awayFromSeq === null && !state.awayCaptureActive) {
+        return state;
+      }
+      const computed =
+        state.awayFromSeq !== null && state.awayBalls.length > 0
+          ? buildAwaySummary(state.awayFromSeq, state.awayBalls)
+          : state.awaySummary;
+      return {
+        ...state,
+        awayFromSeq: null,
+        awayCaptureActive: false,
+        awayBalls: [],
+        awaySummary: computed,
+      };
+    }
+
+    case 'DISMISS_AWAY_SUMMARY':
+      return {
+        ...state,
+        awaySummary: null,
+      };
+
+    case 'SET_DELIVERY_DELAY':
+      return {
+        ...state,
+        lastDeliveryDelayMs: action.delayMs,
       };
 
     case 'SNAPSHOT_LOADED': {
@@ -331,6 +392,19 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
               : null
             : state.match;
 
+          let nextAwayBalls = isNewCycle ? [] : state.awayBalls;
+          let nextAwaySummary = isNewCycle ? null : state.awaySummary;
+          if (
+            state.awayFromSeq !== null &&
+            resolvedBall.seq > state.awayFromSeq &&
+            !nextAwayBalls.some((item) => item.seq === resolvedBall.seq)
+          ) {
+            nextAwayBalls = insertBallSorted(nextAwayBalls, resolvedBall);
+            if (state.awayCaptureActive) {
+              nextAwaySummary = buildAwaySummary(state.awayFromSeq, nextAwayBalls);
+            }
+          }
+
           return {
             ...state,
             cycle: incomingBall.cycle,
@@ -344,6 +418,8 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
             cycleChangeVersion: isNewCycle
               ? state.cycleChangeVersion + 1
               : state.cycleChangeVersion,
+            awayBalls: nextAwayBalls,
+            awaySummary: nextAwaySummary,
           };
         }
 

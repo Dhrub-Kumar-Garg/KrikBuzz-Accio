@@ -1616,3 +1616,165 @@ a:hover {
 .kb-evidence-row:last-child {
   border-bottom: 0;
 }
+
+/* -------------------------------------------------------------------------
+ * While you were away banner, TV sync bar, Fan call, Under the hood drawer
+ * ------------------------------------------------------------------------- */
+.kb-away-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--green-tint);
+  border: 1px solid var(--green-fill);
+  border-left: 3px solid var(--green-fill);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.kb-away-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.kb-tv-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.kb-tv-sync-group {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background-color: var(--surface);
+}
+
+.kb-tv-sync-btn {
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-right: 1px solid var(--border-strong);
+  background-color: var(--surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kb-tv-sync-btn:last-child {
+  border-right: 0;
+}
+
+.kb-tv-sync-btn[aria-pressed='true'] {
+  background-color: var(--ink);
+  color: #ffffff;
+}
+
+.kb-tv-sync-notice {
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--ink);
+  background-color: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.kb-comm-row--highlight {
+  background-color: var(--green-tint);
+  border-left: 3px solid var(--green-fill);
+  padding-left: calc(var(--space-3) - 3px);
+}
+
+.kb-momentum-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.kb-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kb-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  display: inline-block;
+}
+
+.kb-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* Under the hood diagnostics drawer */
+.kb-hood-drawer {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 55;
+  width: min(360px, calc(100vw - 24px));
+  background-color: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.kb-hood-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  border-top: var(--hairline);
+  border-bottom: var(--hairline);
+  padding: var(--space-2) 0;
+}
+
+.kb-hood-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.kb-hood-value {
+  display: block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .kb-hood-drawer {
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+    width: auto;
+  }
+}

@@ -20,8 +20,17 @@ const STATUS_LABELS = {
 } as const;
 
 export function Scoreboard() {
-  const { match, roster, scorecard, connectionState, lastSeq, lastError, retryConnection } =
-    useMatch();
+  const {
+    match,
+    roster,
+    scorecard,
+    connectionState,
+    lastSeq,
+    lastError,
+    tvDelaySeconds,
+    tvDelayBuffering,
+    retryConnection,
+  } = useMatch();
   const { user, api, token } = useAuth();
   const [bowling, setBowling] = useState(false);
   const [bowlError, setBowlError] = useState<string | null>(null);
@@ -148,6 +157,11 @@ export function Scoreboard() {
             </span>
             <span className="kb-sb-meta">
               Innings {match.currentInnings} · Cycle {match.cycle} · Seq {lastSeq}
+              {tvDelaySeconds > 0
+                ? tvDelayBuffering
+                  ? ` · Buffering ${String(tvDelaySeconds)}s`
+                  : ` · Delayed ${String(tvDelaySeconds)}s`
+                : ''}
             </span>
             {connectionState === 'offline' || connectionState === 'reconnecting' ? (
               <Button variant="secondary" size="sm" onClick={retryConnection}>

@@ -10,6 +10,7 @@ import {
 } from '@krikbuzz/shared';
 import { Button, ErrorNotice, SectionHeader } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { computeFanCallSplit } from '@/lib/insightsHelpers';
 import { computeCyclePredictionPoints, derivePredictionDisplayStatus } from '@/lib/panelHelpers';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
@@ -33,7 +34,7 @@ function computeNextPredictableOver(
 }
 
 export function PredictionsPanel() {
-  const { match, balls, lastOverScored } = useMatch();
+  const { match, balls, lastOverScored, tvDelaySeconds, setTvDelaySeconds } = useMatch();
   const { user, token, api, openAuthDialog } = useAuth();
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>('6-10');
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +43,8 @@ export function PredictionsPanel() {
   const [myPredictions, setMyPredictions] = useState<Prediction[]>([]);
   const [distribution, setDistribution] = useState<PredictionDistributionResponse | null>(null);
   const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const isTvDelayed = tvDelaySeconds > 0;
 
   const hasBallInCurrentOver = useMemo(() => {
     if (!match) return false;
@@ -84,7 +87,7 @@ export function PredictionsPanel() {
       });
       setDistribution(res);
     } catch {
-      // Distribution returns 403 until over is locked.
+      // Server returns 403 until over is locked.
     }
   }, [api, match, hasBallInCurrentOver]);
 
@@ -94,7 +97,7 @@ export function PredictionsPanel() {
 
   useEffect(() => {
     void loadDistribution();
-  }, [loadDistribution, lastOverScored?.over, match?.currentOver]);
+  }, [loadDistribution, lastOverScored?.over, match?.currentOver, hasBallInCurrentOver]);
 
   const existingForTarget = useMemo(() => {
     if (!targetOver) return null;
@@ -108,6 +111,8 @@ export function PredictionsPanel() {
     () => computeCyclePredictionPoints(myPredictions),
     [myPredictions],
   );
+
+  const fanCallSplit = useMemo(() => computeFanCallSplit(distribution), [distribution]);
 
   const handleSegmentKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>): void => {
     const count = PREDICTION_BUCKET_ORDER.length;
@@ -126,7 +131,7 @@ export function PredictionsPanel() {
   };
 
   const handleSubmit = async (): Promise<void> => {
-    if (!match || !targetOver) return;
+    if (!match || !targetOver || isTvDelayed) return;
     if (!user || !token) {
       openAuthDialog('login');
       return;
@@ -180,6 +185,23 @@ export function PredictionsPanel() {
         }
       />
 
+      {isTvDelayed ? (
+        <div className="kb-tv-sync-notice" role="status">
+          Predictions are disabled while TV sync delay ({tvDelaySeconds}s) is active so picks cannot
+          trail live play.{' '}
+          <button
+            type="button"
+            className="kb-chip-btn"
+            style={{ marginLeft: '4px' }}
+            onClick={() => {
+              setTvDelaySeconds(0);
+            }}
+          >
+            Switch to Live
+          </button>
+        </div>
+      ) : null}
+
       {!targetOver ? (
         <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
           All overs in this cycle are closed for prediction.
@@ -220,7 +242,7 @@ export function PredictionsPanel() {
                   className="kb-segment"
                   aria-checked={selected}
                   tabIndex={selected ? 0 : -1}
-                  disabled={existingForTarget !== null || submitting}
+                  disabled={existingForTarget !== null || submitting || isTvDelayed}
                   onClick={() => {
                     setSelectedBucket(bucket);
                   }}
@@ -244,11 +266,16 @@ export function PredictionsPanel() {
               variant="primary"
               size="sm"
               loading={submitting}
+              disabled={isTvDelayed}
               onClick={() => {
                 void handleSubmit();
               }}
             >
-              {user ? `Predict ${selectedBucket}` : 'Sign in to predict'}
+              {isTvDelayed
+                ? `Disabled (${String(tvDelaySeconds)}s delay)`
+                : user
+                  ? `Predict ${selectedBucket}`
+                  : 'Sign in to predict'}
             </Button>
           )}
         </>
@@ -261,37 +288,50 @@ export function PredictionsPanel() {
       ) : null}
       {error ? <ErrorNotice title="Prediction error" message={error} /> : null}
 
-      {distribution && distribution.total > 0 ? (
-        <div
-          style={{
-            borderTop: 'var(--hairline)',
-            paddingTop: 'var(--space-2)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-1)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="kb-stat-label">
-              Over {distribution.over} picks ({distribution.total})
-            </span>
-            <span className="kb-pred-status kb-pred-status--locked">locked</span>
-          </div>
-          {PREDICTION_BUCKET_ORDER.map((bucket) => {
-            const count = distribution.counts[bucket];
-            const pct = Math.round((count / distribution.total) * 100);
-            return (
-              <div key={bucket} className="kb-dist-row">
-                <span>{bucket}</span>
-                <div className="kb-dist-track" aria-hidden="true">
-                  <div className="kb-dist-fill" style={{ width: `${String(pct)}%` }} />
-                </div>
-                <span style={{ textAlign: 'right' }}>{count}</span>
-              </div>
-            );
-          })}
+      <div
+        style={{
+          borderTop: 'var(--hairline)',
+          paddingTop: 'var(--space-2)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--space-1)',
+        }}
+        aria-label="Fan call prediction split"
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="kb-stat-label">
+            Fan call
+            {distribution && hasBallInCurrentOver
+              ? ` · Over ${String(distribution.over)} (${String(distribution.total)})`
+              : ''}
+          </span>
+          <span
+            className={`kb-pred-status kb-pred-status--${hasBallInCurrentOver ? 'locked' : 'open'}`}
+          >
+            {hasBallInCurrentOver ? 'locked' : 'pending'}
+          </span>
         </div>
-      ) : null}
+
+        {!hasBallInCurrentOver ? (
+          <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+            Prediction split is revealed once the first ball of the over locks picks.
+          </p>
+        ) : distribution && distribution.total > 0 ? (
+          fanCallSplit.map((item) => (
+            <div key={item.bucket} className="kb-dist-row">
+              <span>{item.bucket}</span>
+              <div className="kb-dist-track" aria-hidden="true">
+                <div className="kb-dist-fill" style={{ width: `${String(item.pct)}%` }} />
+              </div>
+              <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{item.pct}%</span>
+            </div>
+          ))
+        ) : (
+          <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+            No fan predictions were placed for this over.
+          </p>
+        )}
+      </div>
 
       {user ? (
         <div

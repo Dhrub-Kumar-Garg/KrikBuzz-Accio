@@ -1,15 +1,21 @@
 'use client';
 
-import { useMemo } from 'react';
-import { EmptyState, SectionHeader } from '@/components/ui';
-import { computeOverMomentum } from '@/lib/matchFormat';
+import { useMemo, useState } from 'react';
+import { Button, EmptyState, SectionHeader } from '@/components/ui';
+import { computePairedInningsMomentum } from '@/lib/insightsHelpers';
 import { useMatch } from '@/providers/MatchProvider';
 
 export function MomentumPanel() {
-  const { balls } = useMatch();
-  const points = useMemo(() => computeOverMomentum(balls), [balls]);
+  const { balls, scorecard } = useMatch();
+  const [view, setView] = useState<'chart' | 'table'>('chart');
+  const rows = useMemo(() => computePairedInningsMomentum(balls), [balls]);
 
-  if (points.length === 0) {
+  const inn1Label =
+    scorecard?.innings.find((item) => item.innings === 1)?.battingTeam ?? 'Innings 1';
+  const inn2Label =
+    scorecard?.innings.find((item) => item.innings === 2)?.battingTeam ?? 'Innings 2';
+
+  if (rows.length === 0) {
     return (
       <section
         aria-label="Over momentum"
@@ -18,141 +24,276 @@ export function MomentumPanel() {
         <SectionHeader title="Momentum" meta="Runs per over" />
         <EmptyState
           title="No overs recorded yet"
-          description="Over-by-over run bars and wicket markers update live as balls arrive."
+          description="Over-by-over run bars for both innings and wicket markers appear once deliveries arrive."
         />
       </section>
     );
   }
 
-  const maxRuns = Math.max(12, ...points.map((p) => p.runs));
-  const chartHeight = 140;
-  const barWidth = 28;
-  const gap = 12;
-  const padLeft = 28;
-  const padTop = 20;
-  const padBottom = 28;
-  const svgWidth = Math.max(320, padLeft + points.length * (barWidth + gap) + 16);
+  const maxRuns = Math.max(12, ...rows.map((r) => Math.max(r.inn1Runs ?? 0, r.inn2Runs ?? 0)));
+  const chartHeight = 152;
+  const barWidth = 18;
+  const barGap = 4;
+  const groupWidth = barWidth * 2 + barGap;
+  const groupGap = 16;
+  const padLeft = 32;
+  const padTop = 26;
+  const padBottom = 30;
+  const svgWidth = Math.max(320, padLeft + rows.length * (groupWidth + groupGap) + 12);
   const svgHeight = padTop + chartHeight + padBottom;
+  const midTick = Math.round(maxRuns / 2);
 
   return (
     <section
       aria-label="Over momentum"
-      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
     >
       <SectionHeader
         title="Momentum"
-        meta={`${String(points.length)} over${points.length === 1 ? '' : 's'} · green runs / red wickets`}
+        action={
+          <div
+            style={{ display: 'flex', gap: 'var(--space-1)' }}
+            role="group"
+            aria-label="Momentum view"
+          >
+            <Button
+              variant={view === 'chart' ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={view === 'chart'}
+              onClick={() => {
+                setView('chart');
+              }}
+            >
+              Chart
+            </Button>
+            <Button
+              variant={view === 'table' ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={view === 'table'}
+              onClick={() => {
+                setView('table');
+              }}
+            >
+              Table
+            </Button>
+          </div>
+        }
       />
 
-      <div className="kb-panel" style={{ overflowX: 'auto' }}>
-        <svg
-          role="img"
-          aria-label="Bar chart of runs scored per over with wicket markers"
-          width={svgWidth}
-          height={svgHeight}
-          viewBox={`0 0 ${String(svgWidth)} ${String(svgHeight)}`}
-          style={{ display: 'block', maxWidth: '100%', height: 'auto' }}
-        >
-          <title>Runs per over</title>
-          <line
-            x1={padLeft}
-            y1={padTop + chartHeight}
-            x2={svgWidth - 8}
-            y2={padTop + chartHeight}
-            stroke="#D8D8D0"
-            strokeWidth={1}
+      <div className="kb-momentum-legend">
+        <span className="kb-legend-item">
+          <span
+            className="kb-legend-swatch"
+            style={{ backgroundColor: '#16834A' }}
+            aria-hidden="true"
           />
-          <text
-            x={padLeft - 6}
-            y={padTop + 6}
-            textAnchor="end"
-            fontSize={10}
-            fill="#525854"
-            fontFamily="var(--font-mono)"
-          >
-            {maxRuns}
-          </text>
-          <text
-            x={padLeft - 6}
-            y={padTop + chartHeight}
-            textAnchor="end"
-            fontSize={10}
-            fill="#525854"
-            fontFamily="var(--font-mono)"
-          >
-            0
-          </text>
-
-          {points.map((point, index) => {
-            const x = padLeft + index * (barWidth + gap);
-            const barHeight = Math.max(2, Math.round((point.runs / maxRuns) * chartHeight));
-            const y = padTop + chartHeight - barHeight;
-            return (
-              <g key={point.key}>
-                <rect
-                  x={x}
-                  y={y}
-                  width={barWidth}
-                  height={barHeight}
-                  rx={2}
-                  fill={point.innings === 1 ? '#16834A' : '#171A18'}
-                />
-                {point.wickets > 0 ? (
-                  <circle cx={x + barWidth / 2} cy={Math.max(8, y - 8)} r={4} fill="#C92A2A" />
-                ) : null}
-                <text
-                  x={x + barWidth / 2}
-                  y={padTop + chartHeight + 14}
-                  textAnchor="middle"
-                  fontSize={10}
-                  fill="#525854"
-                  fontFamily="var(--font-mono)"
-                >
-                  {point.innings}.{point.over}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+          Inn 1 ({inn1Label})
+        </span>
+        <span className="kb-legend-item">
+          <span
+            className="kb-legend-swatch"
+            style={{ backgroundColor: '#171A18' }}
+            aria-hidden="true"
+          />
+          Inn 2 ({inn2Label})
+        </span>
+        <span className="kb-legend-item">
+          <span
+            className="kb-legend-dot"
+            style={{ backgroundColor: '#C92A2A' }}
+            aria-hidden="true"
+          />
+          Wicket
+        </span>
       </div>
 
-      <div className="kb-table-wrap">
+      {view === 'chart' ? (
+        <div className="kb-panel" style={{ overflowX: 'auto' }}>
+          <svg
+            role="img"
+            aria-label="Grouped bar chart comparing runs per over across both innings with wicket markers"
+            width={svgWidth}
+            height={svgHeight}
+            viewBox={`0 0 ${String(svgWidth)} ${String(svgHeight)}`}
+            style={{ display: 'block', maxWidth: '100%', height: 'auto' }}
+          >
+            <title>Runs per over for innings 1 and innings 2</title>
+            {[0, midTick, maxRuns].map((tick) => {
+              const y = padTop + chartHeight - Math.round((tick / maxRuns) * chartHeight);
+              return (
+                <g key={tick}>
+                  <line
+                    x1={padLeft}
+                    y1={y}
+                    x2={svgWidth - 8}
+                    y2={y}
+                    stroke={tick === 0 ? '#B8B8AE' : '#D8D8D0'}
+                    strokeWidth={1}
+                    strokeDasharray={tick === 0 ? undefined : '2 3'}
+                  />
+                  <text
+                    x={padLeft - 6}
+                    y={y + 3}
+                    textAnchor="end"
+                    fontSize={10}
+                    fill="#525854"
+                    fontFamily="var(--font-mono)"
+                  >
+                    {tick}
+                  </text>
+                </g>
+              );
+            })}
+
+            {rows.map((row, idx) => {
+              const gx = padLeft + idx * (groupWidth + groupGap);
+              const h1 =
+                row.inn1Runs !== null
+                  ? Math.max(2, Math.round((row.inn1Runs / maxRuns) * chartHeight))
+                  : 0;
+              const y1 = padTop + chartHeight - h1;
+              const h2 =
+                row.inn2Runs !== null
+                  ? Math.max(2, Math.round((row.inn2Runs / maxRuns) * chartHeight))
+                  : 0;
+              const y2 = padTop + chartHeight - h2;
+
+              return (
+                <g key={row.over}>
+                  {row.inn1Runs !== null ? (
+                    <g>
+                      <rect x={gx} y={y1} width={barWidth} height={h1} rx={1} fill="#16834A">
+                        <title>
+                          Over {row.over} Innings 1: {row.inn1Runs} runs
+                          {row.inn1Wickets > 0 ? `, ${String(row.inn1Wickets)} wkt` : ''}
+                        </title>
+                      </rect>
+                      {row.inn1Wickets > 0 ? (
+                        <g>
+                          <circle
+                            cx={gx + barWidth / 2}
+                            cy={Math.max(9, y1 - 8)}
+                            r={4}
+                            fill="#C92A2A"
+                          />
+                          {row.inn1Wickets > 1 ? (
+                            <text
+                              x={gx + barWidth / 2}
+                              y={Math.max(12, y1 - 5)}
+                              textAnchor="middle"
+                              fontSize={8}
+                              fill="#FFFFFF"
+                              fontFamily="var(--font-mono)"
+                              fontWeight={700}
+                            >
+                              {row.inn1Wickets}
+                            </text>
+                          ) : null}
+                        </g>
+                      ) : null}
+                    </g>
+                  ) : null}
+
+                  {row.inn2Runs !== null ? (
+                    <g>
+                      <rect
+                        x={gx + barWidth + barGap}
+                        y={y2}
+                        width={barWidth}
+                        height={h2}
+                        rx={1}
+                        fill="#171A18"
+                      >
+                        <title>
+                          Over {row.over} Innings 2: {row.inn2Runs} runs
+                          {row.inn2Wickets > 0 ? `, ${String(row.inn2Wickets)} wkt` : ''}
+                        </title>
+                      </rect>
+                      {row.inn2Wickets > 0 ? (
+                        <g>
+                          <circle
+                            cx={gx + barWidth + barGap + barWidth / 2}
+                            cy={Math.max(9, y2 - 8)}
+                            r={4}
+                            fill="#C92A2A"
+                          />
+                          {row.inn2Wickets > 1 ? (
+                            <text
+                              x={gx + barWidth + barGap + barWidth / 2}
+                              y={Math.max(12, y2 - 5)}
+                              textAnchor="middle"
+                              fontSize={8}
+                              fill="#FFFFFF"
+                              fontFamily="var(--font-mono)"
+                              fontWeight={700}
+                            >
+                              {row.inn2Wickets}
+                            </text>
+                          ) : null}
+                        </g>
+                      ) : null}
+                    </g>
+                  ) : null}
+
+                  <text
+                    x={gx + groupWidth / 2}
+                    y={padTop + chartHeight + 16}
+                    textAnchor="middle"
+                    fontSize={10}
+                    fill="#525854"
+                    fontFamily="var(--font-mono)"
+                  >
+                    Ov {row.over}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      ) : null}
+
+      <div className="kb-table-wrap" aria-label="Over-by-over table">
         <table className="kb-table kb-table--compact">
-          <caption className="sr-only">Over-by-over momentum breakdown</caption>
+          <caption className="sr-only">Runs and wickets per over across both innings</caption>
           <thead>
             <tr>
-              <th scope="col">Inn.Over</th>
+              <th scope="col">Over</th>
               <th scope="col" className="is-num">
-                Runs
+                Inn 1 R
               </th>
               <th scope="col" className="is-num">
-                Wkts
+                Inn 1 W
               </th>
               <th scope="col" className="is-num">
-                Total
+                Inn 2 R
               </th>
               <th scope="col" className="is-num">
-                Bucket
+                Inn 2 W
               </th>
             </tr>
           </thead>
           <tbody>
-            {points.map((point) => (
-              <tr key={point.key}>
-                <td className="font-mono">
-                  {point.innings}.{point.over}
-                </td>
+            {rows.map((row) => (
+              <tr key={row.over}>
+                <td className="font-mono">Over {row.over}</td>
                 <td className="is-num" style={{ fontWeight: 600 }}>
-                  {point.runs}
+                  {row.inn1Runs ?? '—'}
                 </td>
                 <td
                   className="is-num"
-                  style={{ color: point.wickets > 0 ? 'var(--red)' : undefined }}
+                  style={{ color: row.inn1Wickets > 0 ? 'var(--red)' : undefined }}
                 >
-                  {point.wickets}
+                  {row.inn1Runs !== null ? row.inn1Wickets : '—'}
                 </td>
-                <td className="is-num">{point.cumulativeRuns}</td>
-                <td className="is-num">{point.bucket}</td>
+                <td className="is-num" style={{ fontWeight: 600 }}>
+                  {row.inn2Runs ?? '—'}
+                </td>
+                <td
+                  className="is-num"
+                  style={{ color: row.inn2Wickets > 0 ? 'var(--red)' : undefined }}
+                >
+                  {row.inn2Runs !== null ? row.inn2Wickets : '—'}
+                </td>
               </tr>
             ))}
           </tbody>

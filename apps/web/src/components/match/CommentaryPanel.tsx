@@ -12,9 +12,14 @@ import {
 } from '@/lib/matchFormat';
 import { useMatch } from '@/providers/MatchProvider';
 
-export function CommentaryPanel() {
-  const { balls, summaries } = useMatch();
+export interface CommentaryPanelProps {
+  highlightSeq?: number | null;
+}
+
+export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
+  const { balls, summaries, tvDelaySeconds } = useMatch();
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
+  const feedRef = useRef<HTMLDivElement | null>(null);
   const [frozenMaxSeq, setFrozenMaxSeq] = useState<number | null>(null);
   const latestMaxSeqRef = useRef<number>(0);
 
@@ -25,7 +30,6 @@ export function CommentaryPanel() {
   );
   latestMaxSeqRef.current = feedView.maxSeq;
 
-  // Track whether the user has scrolled below the top of the commentary feed without shifting scroll.
   useEffect(() => {
     const sentinel = topSentinelRef.current;
     if (!sentinel || typeof window === 'undefined') {
@@ -48,6 +52,26 @@ export function CommentaryPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    if (highlightSeq === null) return;
+    setFrozenMaxSeq(null);
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      const target = feedRef.current?.querySelector<HTMLElement>(
+        `[data-ball-seq="${String(highlightSeq)}"]`,
+      );
+      target?.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }, 60);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [highlightSeq]);
+
   const handleRevealNewBalls = (): void => {
     setFrozenMaxSeq(null);
     const reducedMotion =
@@ -64,6 +88,8 @@ export function CommentaryPanel() {
     [summaries],
   );
 
+  const metaSuffix = tvDelaySeconds > 0 ? ` · Delayed ${String(tvDelaySeconds)}s` : '';
+
   return (
     <section
       aria-label="Ball-by-ball commentary"
@@ -72,7 +98,7 @@ export function CommentaryPanel() {
       <div ref={topSentinelRef} aria-hidden="true" />
       <SectionHeader
         title="Commentary"
-        meta={`${String(balls.length)} ball${balls.length === 1 ? '' : 's'} · newest first`}
+        meta={`${String(balls.length)} ball${balls.length === 1 ? '' : 's'} · newest first${metaSuffix}`}
       />
 
       {feedView.newBallsCount > 0 ? (
@@ -110,15 +136,17 @@ export function CommentaryPanel() {
           description="Commentary entries appear here as soon as the next ball is bowled."
         />
       ) : (
-        <div className="kb-comm-list" role="feed" aria-label="Live ball feed">
+        <div ref={feedRef} className="kb-comm-list" role="feed" aria-label="Live ball feed">
           {feedView.visibleBallsNewestFirst.map((ball) => {
             const overEnd = endOfOverBySeq.get(ball.seq);
             const chip = formatBallOutcomeChip(ball);
             const isBoundary = !ball.isWicket && (ball.runsOffBat === 4 || ball.runsOffBat === 6);
+            const isHighlighted = highlightSeq === ball.seq;
             const rowClasses = [
               'kb-comm-row',
               ball.isWicket ? 'kb-comm-row--wicket' : '',
               isBoundary ? 'kb-comm-row--boundary' : '',
+              isHighlighted ? 'kb-comm-row--highlight' : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -145,7 +173,7 @@ export function CommentaryPanel() {
                   </div>
                 ) : null}
 
-                <article className={rowClasses}>
+                <article className={rowClasses} data-ball-seq={ball.seq}>
                   <span className="kb-comm-over">{formatBallLabel(ball)}</span>
                   <OutcomeChip
                     label={chip}

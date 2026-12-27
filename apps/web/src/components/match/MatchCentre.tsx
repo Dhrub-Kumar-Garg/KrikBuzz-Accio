@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Tabs, type TabItem } from '@/components/ui';
+import { Button, Tabs, type TabItem } from '@/components/ui';
+import { TV_SYNC_DELAY_OPTIONS } from '@/lib/insightsHelpers';
 import { MatchProvider, useMatch } from '@/providers/MatchProvider';
 import { AskPanel } from './AskPanel';
 import { AuthBar } from './AuthBar';
@@ -13,6 +14,7 @@ import { MomentumPanel } from './MomentumPanel';
 import { PredictionsPanel } from './PredictionsPanel';
 import { Scoreboard } from './Scoreboard';
 import { ScorecardPanel } from './ScorecardPanel';
+import { UnderTheHoodDrawer } from './UnderTheHoodDrawer';
 
 const LEFT_TABS: readonly TabItem[] = [
   { id: 'commentary', label: 'Commentary' },
@@ -37,10 +39,20 @@ const MOBILE_TABS: readonly TabItem[] = [
 ];
 
 function MatchCentreWorkspace() {
-  const { balls, chatMessages, leaderboard } = useMatch();
+  const {
+    balls,
+    chatMessages,
+    leaderboard,
+    awaySummary,
+    dismissAwaySummary,
+    tvDelaySeconds,
+    tvDelayBuffering,
+    setTvDelaySeconds,
+  } = useMatch();
   const [leftTab, setLeftTab] = useState<string>('commentary');
   const [rightTab, setRightTab] = useState<string>('chat');
   const [mobileTab, setMobileTab] = useState<string>('commentary');
+  const [highlightSeq, setHighlightSeq] = useState<number | null>(null);
 
   const leftItems: readonly TabItem[] = LEFT_TABS.map((item) =>
     item.id === 'commentary' && balls.length > 0 ? { ...item, count: balls.length } : item,
@@ -62,6 +74,14 @@ function MatchCentreWorkspace() {
           : item,
   );
 
+  const handleJumpToMissed = (): void => {
+    if (!awaySummary) return;
+    setLeftTab('commentary');
+    setMobileTab('commentary');
+    setHighlightSeq(awaySummary.firstMissedSeq);
+    dismissAwaySummary();
+  };
+
   return (
     <div className="mc-shell">
       <header className="mc-topbar">
@@ -73,12 +93,70 @@ function MatchCentreWorkspace() {
             <Link href="/styleguide">Styleguide</Link>
           </nav>
         </div>
-        <AuthBar />
+        <div className="mc-topbar-actions">
+          <UnderTheHoodDrawer />
+          <AuthBar />
+        </div>
       </header>
 
       <main className="mc-grid">
         <div className="mc-main">
           <Scoreboard />
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-3)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div className="kb-tv-sync">
+              <span className="kb-stat-label">TV sync</span>
+              <div className="kb-tv-sync-group" role="group" aria-label="TV sync delay">
+                {TV_SYNC_DELAY_OPTIONS.map((seconds) => (
+                  <button
+                    key={seconds}
+                    type="button"
+                    className="kb-tv-sync-btn"
+                    aria-pressed={tvDelaySeconds === seconds}
+                    onClick={() => {
+                      setTvDelaySeconds(seconds);
+                    }}
+                  >
+                    {seconds === 0 ? 'Live' : `${String(seconds)}s`}
+                  </button>
+                ))}
+              </div>
+              {tvDelaySeconds > 0 ? (
+                <span className="kb-section-meta">
+                  {tvDelayBuffering ? 'Buffering' : `Delayed ${String(tvDelaySeconds)}s`}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {awaySummary ? (
+            <div className="kb-away-banner" role="status" aria-live="polite">
+              <span>
+                <strong>While you were away:</strong> {awaySummary.ballCount} ball
+                {awaySummary.ballCount === 1 ? '' : 's'} · {awaySummary.runs} run
+                {awaySummary.runs === 1 ? '' : 's'} · {awaySummary.wickets} wicket
+                {awaySummary.wickets === 1 ? '' : 's'} · {awaySummary.boundaries} boundar
+                {awaySummary.boundaries === 1 ? 'y' : 'ies'} ({awaySummary.fours}×4,{' '}
+                {awaySummary.sixes}×6)
+              </span>
+              <div className="kb-away-banner-actions">
+                <Button variant="primary" size="sm" onClick={handleJumpToMissed}>
+                  Jump to #{awaySummary.firstMissedSeq}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={dismissAwaySummary}>
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="mc-desktop-only">
             <Tabs
@@ -93,7 +171,7 @@ function MatchCentreWorkspace() {
               role="tabpanel"
               aria-labelledby={`desk-left-tab-${leftTab}`}
             >
-              {leftTab === 'commentary' ? <CommentaryPanel /> : null}
+              {leftTab === 'commentary' ? <CommentaryPanel highlightSeq={highlightSeq} /> : null}
               {leftTab === 'scorecard' ? <ScorecardPanel /> : null}
               {leftTab === 'momentum' ? <MomentumPanel /> : null}
             </div>
@@ -112,7 +190,7 @@ function MatchCentreWorkspace() {
               role="tabpanel"
               aria-labelledby={`mob-tab-${mobileTab}`}
             >
-              {mobileTab === 'commentary' ? <CommentaryPanel /> : null}
+              {mobileTab === 'commentary' ? <CommentaryPanel highlightSeq={highlightSeq} /> : null}
               {mobileTab === 'scorecard' ? <ScorecardPanel /> : null}
               {mobileTab === 'momentum' ? <MomentumPanel /> : null}
               {mobileTab === 'predictions' ? <PredictionsPanel /> : null}
