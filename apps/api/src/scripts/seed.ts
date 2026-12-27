@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { hashPassword } from '../auth/password.js';
 import { createPostgresPool } from '../db.js';
 import { loadDotEnv, loadEnv } from '../env.js';
+import { DEMO_ROSTER, DEMO_TEAM_A_NAME, DEMO_TEAM_B_NAME } from './demoRoster.js';
 
 async function runSeed(): Promise<void> {
   loadDotEnv();
@@ -14,19 +15,26 @@ async function runSeed(): Promise<void> {
   try {
     await pool.query(
       `
-      INSERT INTO matches (id, name, team_a, team_b, status, total_overs, cycle, current_innings, current_over, latest_seq, target)
-      VALUES ($1, $2, $3, $4, 'live', $5, 1, 1, 1, 0, NULL)
-      ON CONFLICT (id) DO NOTHING
+      INSERT INTO matches (
+        id, name, team_a, team_b, status, total_overs, current_cycle, current_innings, current_over, last_seq, target, roster_json
+      )
+      VALUES ($1, $2, $3, $4, 'live', $5, 1, 1, 1, 0, NULL, $6::jsonb)
+      ON CONFLICT (id) DO UPDATE
+        SET name = EXCLUDED.name,
+            team_a = EXCLUDED.team_a,
+            team_b = EXCLUDED.team_b,
+            roster_json = EXCLUDED.roster_json
       `,
       [
         env.DEMO_MATCH_ID,
         'Krikbuzz Live Demo Match',
-        'Mumbai Strikers',
-        'Bengaluru Blasters',
+        DEMO_TEAM_A_NAME,
+        DEMO_TEAM_B_NAME,
         env.DEMO_OVERS_PER_INNINGS,
+        JSON.stringify(DEMO_ROSTER),
       ],
     );
-    console.info(`Ensured demo match "${env.DEMO_MATCH_ID}" exists.`);
+    console.info(`Ensured demo match "${env.DEMO_MATCH_ID}" exists with 11-player rosters.`);
 
     if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
       const email = env.ADMIN_EMAIL.toLowerCase();

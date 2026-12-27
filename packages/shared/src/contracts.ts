@@ -249,8 +249,39 @@ export const createPredictionRequestSchema = z.object({
 export type CreatePredictionRequest = z.infer<typeof createPredictionRequestSchema>;
 
 /** [ADDITION] Prediction status lifecycle. */
-export const predictionStatusSchema = z.enum(['pending', 'scored']);
+export const predictionStatusSchema = z.enum(['open', 'scored', 'void']);
 export type PredictionStatus = z.infer<typeof predictionStatusSchema>;
+
+/** [ADDITION] Squad player entry stored inside matches.roster_json. */
+export const rosterPlayerRoleSchema = z.enum(['batter', 'all_rounder', 'bowler', 'wicket_keeper']);
+export type RosterPlayerRole = z.infer<typeof rosterPlayerRoleSchema>;
+
+export const rosterPlayerSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  role: rosterPlayerRoleSchema,
+  isBowler: z.boolean(),
+  isCaptain: z.boolean().optional(),
+  isWicketKeeper: z.boolean().optional(),
+});
+export type RosterPlayer = z.infer<typeof rosterPlayerSchema>;
+
+/** [ADDITION] Two-team XI roster stored in matches.roster_json (at least 5 bowlers per team). */
+export const teamRosterSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    shortName: z.string().trim().min(2).max(5),
+    players: z.array(rosterPlayerSchema).length(11),
+  })
+  .refine((team) => team.players.filter((player) => player.isBowler).length >= 5, {
+    message: 'Each team must have at least 5 bowlers',
+  });
+export type TeamRoster = z.infer<typeof teamRosterSchema>;
+
+export const matchRosterSchema = z.object({
+  teamA: teamRosterSchema,
+  teamB: teamRosterSchema,
+});
+export type MatchRoster = z.infer<typeof matchRosterSchema>;
 
 /** [ADDITION] Persisted prediction record returned from POST /predictions. */
 export const predictionSchema = z.object({

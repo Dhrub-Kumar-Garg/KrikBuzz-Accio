@@ -1,58 +1,23 @@
-import crypto from 'node:crypto';
-import { promisify } from 'node:util';
+import bcrypt from 'bcryptjs';
 
-const scryptAsync = promisify(crypto.scrypt);
-const KEY_LENGTH_BYTES = 64;
-const SALT_LENGTH_BYTES = 16;
-const HASH_PREFIX = 'scrypt';
+const BCRYPT_SALT_ROUNDS = 10;
 
-// Precomputed valid-format hash used to equalize timing when a login email does not exist.
-const DUMMY_SALT = '00000000000000000000000000000000';
-const DUMMY_HASH_PROMISE = scryptAsync(
-  'timing-equalization-placeholder',
-  DUMMY_SALT,
-  KEY_LENGTH_BYTES,
-) as Promise<Buffer>;
+// Valid bcrypt hash generated from a random placeholder so missing-email logins perform a real compare.
+const DUMMY_HASH_PROMISE = bcrypt.hash('timing-equalization-placeholder', BCRYPT_SALT_ROUNDS);
 
 export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.randomBytes(SALT_LENGTH_BYTES).toString('hex');
-  const derived = (await scryptAsync(password, salt, KEY_LENGTH_BYTES)) as Buffer;
-  return `${HASH_PREFIX}$${salt}$${derived.toString('hex')}`;
+  return bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
 }
 
 export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
-  const parts = storedHash.split('$');
-  if (parts.length !== 3 || parts[0] !== HASH_PREFIX) {
+  if (!storedHash.startsWith('$2a$') && !storedHash.startsWith('$2b$')) {
     return false;
   }
-
-  const salt = parts[1];
-  const expectedHex = parts[2];
-  if (!salt || !expectedHex || expectedHex.length % 2 !== 0) {
-    return false;
-  }
-
-  let expected: Buffer;
-  try {
-    expected = Buffer.from(expectedHex, 'hex');
-  } catch {
-    return false;
-  }
-  if (expected.length === 0) {
-    return false;
-  }
-
-  const derived = (await scryptAsync(password, salt, expected.length)) as Buffer;
-  if (derived.length !== expected.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(derived, expected);
+  return bcrypt.compare(password, storedHash);
 }
 
-/** Runs an scrypt derivation against a fixed dummy salt so missing emails do not return instantly. */
+/** Runs a bcrypt compare against a fixed dummy hash so missing emails do not return instantly. */
 export async function consumeDummyPasswordCheck(password: string): Promise<void> {
-  const expected = await DUMMY_HASH_PROMISE;
-  const derived = (await scryptAsync(password, DUMMY_SALT, KEY_LENGTH_BYTES)) as Buffer;
-  crypto.timingSafeEqual(derived, expected);
+  const dummyHash = await DUMMY_HASH_PROMISE;
+  await bcrypt.compare(password, dummyHash);
 }
