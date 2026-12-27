@@ -548,9 +548,16 @@ export const inningsSummarySchema = z.object({
   innings: inningsSchema,
   summary: z.string().min(1),
   highlights: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)]),
+  source: z.enum(['ai', 'template']).optional(),
   createdAt: z.string().datetime(),
 });
 export type InningsSummary = z.infer<typeof inningsSummarySchema>;
+
+/** [ADDITION] Envelope for GET /api/matches/:id/summaries. */
+export const inningsSummariesResponseSchema = z.object({
+  summaries: z.array(inningsSummarySchema),
+});
+export type InningsSummariesResponse = z.infer<typeof inningsSummariesResponseSchema>;
 
 /** [ADDITION] Broadcast when an innings concludes and summary is ready (G2). */
 export const wsSummaryMessageSchema = z.object({
@@ -558,6 +565,13 @@ export const wsSummaryMessageSchema = z.object({
   data: inningsSummarySchema,
 });
 export type WsSummaryMessage = z.infer<typeof wsSummaryMessageSchema>;
+
+/** [ADDITION] Published when an innings summary with 3 validated highlights is saved. */
+export const wsInningsSummaryMessageSchema = z.object({
+  type: z.literal('innings_summary'),
+  data: inningsSummarySchema,
+});
+export type WsInningsSummaryMessage = z.infer<typeof wsInningsSummaryMessageSchema>;
 
 /** [ADDITION] Broadcast when an over is scored or voided after its final delivery. */
 export const wsOverScoredMessageSchema = z.object({
@@ -588,6 +602,7 @@ export const wsServerMessageSchema = z.discriminatedUnion('type', [
   wsLeaderboardMessageSchema,
   wsOverScoredMessageSchema,
   wsSummaryMessageSchema,
+  wsInningsSummaryMessageSchema,
   wsErrorMessageSchema,
 ]);
 export type WsServerMessage = z.infer<typeof wsServerMessageSchema>;

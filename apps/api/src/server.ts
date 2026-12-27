@@ -68,6 +68,7 @@ function startServer(): void {
   });
 
   const summaryWorker = new InningsSummaryWorker({
+    matchId: env.DEMO_MATCH_ID,
     llm,
     store: summaryStore,
     eventBus,
@@ -95,15 +96,11 @@ function startServer(): void {
         context: buildValidationContextFromRoster(result.ball, result.roster),
       });
       if (result.inningsCompleted) {
-        const innScorecard = result.scorecard.innings[result.ball.innings - 1];
-        if (innScorecard) {
-          summaryWorker.enqueue({
-            matchId: result.ball.matchId,
-            cycle: result.ball.cycle,
-            innings: result.ball.innings,
-            scorecard: innScorecard,
-          });
-        }
+        summaryWorker.enqueue({
+          matchId: result.ball.matchId,
+          cycle: result.ball.cycle,
+          innings: result.ball.innings,
+        });
       }
     }
     return result;
@@ -135,6 +132,7 @@ function startServer(): void {
       rateLimiter,
       llm,
     },
+    summaries: summaryStore,
     simulateBall: async (matchId: string) => {
       const result = await advanceAndPublish(matchId);
       if (result.skipped) {
@@ -174,6 +172,7 @@ function startServer(): void {
     if (simulator) {
       simulator.start();
       commentaryWorker.start();
+      summaryWorker.start();
       console.info(
         `Ball simulator enabled for match "${env.DEMO_MATCH_ID}" every ${String(env.SIMULATOR_INTERVAL_MS)}ms (llm=${llm ? `${llm.provider}/${llm.model}` : 'disabled'})`,
       );
@@ -185,7 +184,7 @@ function startServer(): void {
     const stopSimulator = simulator ? simulator.stop() : Promise.resolve();
     const activeWsHub = wsHub;
     void stopSimulator
-      .then(() => Promise.allSettled([commentaryWorker.stop(), summaryWorker.waitForIdle()]))
+      .then(() => Promise.allSettled([commentaryWorker.stop(), summaryWorker.stop()]))
       .then(() => activeWsHub.close())
       .then(() => eventBus.close())
       .finally(() => {
