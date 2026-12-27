@@ -8,6 +8,7 @@ import {
   formatRunRate,
   formatTeamShortName,
 } from '@/lib/matchFormat';
+import { formatOfflineUpdatedLabel } from '@/lib/offlineCache';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
 import { FlashValue } from './FlashValue';
@@ -26,6 +27,8 @@ export function Scoreboard() {
     scorecard,
     snapshotLoaded,
     connectionState,
+    isShowingCachedData,
+    cachedAtIso,
     lastSeq,
     lastError,
     tvDelaySeconds,
@@ -158,10 +161,16 @@ export function Scoreboard() {
     : null;
 
   const thisOver = activeInnings?.thisOver ?? [];
+  const effectiveState = isShowingCachedData ? 'offline' : connectionState;
+  const offlineLabel =
+    effectiveState === 'offline' && cachedAtIso !== null
+      ? formatOfflineUpdatedLabel(cachedAtIso)
+      : STATUS_LABELS[effectiveState];
+
   const statusClass =
-    connectionState === 'live'
+    effectiveState === 'live'
       ? 'kb-sb-status kb-sb-status--live'
-      : connectionState === 'offline'
+      : effectiveState === 'offline'
         ? 'kb-sb-status kb-sb-status--offline'
         : 'kb-sb-status';
 
@@ -176,7 +185,7 @@ export function Scoreboard() {
             <FlashValue value={overs} />)
           </span>
           <span className="kb-mini-score-meta">
-            CRR <FlashValue value={runRate} /> · {STATUS_LABELS[connectionState]}
+            CRR <FlashValue value={runRate} /> · {offlineLabel}
           </span>
         </div>
       ) : null}
@@ -186,7 +195,7 @@ export function Scoreboard() {
           <div className="kb-sb-head-left">
             <span className={statusClass}>
               <span className="kb-status-dot" aria-hidden="true" />
-              {STATUS_LABELS[connectionState]}
+              {offlineLabel}
             </span>
             <span className="kb-sb-meta">
               Innings {match.currentInnings} · Cycle {match.cycle} · Seq {lastSeq}
@@ -196,7 +205,7 @@ export function Scoreboard() {
                   : ` · Delayed ${String(tvDelaySeconds)}s`
                 : ''}
             </span>
-            {connectionState === 'offline' || connectionState === 'reconnecting' ? (
+            {effectiveState === 'offline' || effectiveState === 'reconnecting' ? (
               <Button variant="secondary" size="sm" onClick={retryConnection}>
                 Retry
               </Button>

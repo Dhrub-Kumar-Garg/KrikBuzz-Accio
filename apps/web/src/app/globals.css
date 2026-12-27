@@ -1783,3 +1783,26 @@ a:hover {
     width: auto;
   }
 }
+
+/* Service Worker Update Banner */
+.kb-sw-banner {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 65;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--ink);
+  color: #ffffff;
+  border: 1px solid #2e332f;
+  border-top: 2px solid var(--green-fill);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}

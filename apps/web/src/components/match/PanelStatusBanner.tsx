@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, ErrorNotice } from '@/components/ui';
+import { formatOfflineUpdatedLabel } from '@/lib/offlineCache';
 import { useMatch } from '@/providers/MatchProvider';
 
 export interface PanelStatusBannerProps {
@@ -18,13 +19,14 @@ export function PanelStatusBanner({
   onRetry,
   showConnectionBanner = true,
 }: PanelStatusBannerProps) {
-  const { connectionState, lastError, retryConnection } = useMatch();
+  const { connectionState, isShowingCachedData, cachedAtIso, lastError, retryConnection } =
+    useMatch();
   const handleRetry = onRetry ?? retryConnection;
+  const offlineOrCached = isShowingCachedData || connectionState === 'offline';
 
   return (
     <>
-      {showConnectionBanner &&
-      (connectionState === 'reconnecting' || connectionState === 'offline') ? (
+      {showConnectionBanner && (offlineOrCached || connectionState === 'reconnecting') ? (
         <div
           className="kb-tv-sync-notice"
           style={{
@@ -35,10 +37,10 @@ export function PanelStatusBanner({
           }}
         >
           <span>
-            {connectionState === 'offline'
-              ? 'Offline. Showing last synced state.'
+            {offlineOrCached
+              ? `${formatOfflineUpdatedLabel(cachedAtIso)}. Cached data is not live.`
               : 'Reconnecting to live stream…'}
-            {lastError ? ` ${lastError}.` : ''}
+            {!offlineOrCached && lastError ? ` ${lastError}.` : ''}
           </span>
           <Button variant="secondary" size="sm" onClick={handleRetry}>
             Retry

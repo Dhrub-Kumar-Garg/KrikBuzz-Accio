@@ -242,6 +242,9 @@ export class KrikbuzzApiClient {
     }
 
     const response = await this.fetchImpl(`${this.baseUrl}${path}`, requestInit);
+    if (response.headers.get('x-krikbuzz-offline-cache') === '1') {
+      throw new ApiError(503, 'Offline: showing cached scorecard');
+    }
     const rawText = await response.text();
     const json = safeJsonParse(rawText);
 

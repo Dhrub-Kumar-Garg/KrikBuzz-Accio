@@ -151,6 +151,8 @@ export function MatchProvider({ matchId, api = defaultApiClient, children }: Mat
       ...view,
       // Real-time connection diagnostics never lag behind TV sync delay.
       connectionState: rawState.connectionState,
+      isShowingCachedData: rawState.isShowingCachedData,
+      cachedAtIso: rawState.cachedAtIso,
       reconnectAttempt: rawState.reconnectAttempt,
       lastError: rawState.lastError,
       lastDeliveryDelayMs: rawState.lastDeliveryDelayMs,

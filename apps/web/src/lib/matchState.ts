@@ -41,6 +41,8 @@ export interface MatchState {
   awayCaptureActive: boolean;
   awayBalls: Ball[];
   awaySummary: AwaySummary | null;
+  isShowingCachedData: boolean;
+  cachedAtIso: string | null;
 }
 
 export type MatchAction =
@@ -55,7 +57,8 @@ export type MatchAction =
   | { type: 'END_AWAY_CAPTURE' }
   | { type: 'DISMISS_AWAY_SUMMARY' }
   | { type: 'SET_DELIVERY_DELAY'; delayMs: number }
-  | { type: 'SNAPSHOT_LOADED'; snapshot: MatchSnapshot }
+  | { type: 'CACHED_SNAPSHOT_LOADED'; snapshot: MatchSnapshot; cachedAtIso: string }
+  | { type: 'SNAPSHOT_LOADED'; snapshot: MatchSnapshot; loadedAtIso?: string }
   | { type: 'SEED_BALLS'; balls: readonly Ball[] }
   | { type: 'SEED_CHAT'; messages: readonly ChatMessage[] }
   | { type: 'SEED_SUMMARIES'; summaries: readonly InningsSummary[] }
@@ -87,6 +90,8 @@ export function createInitialMatchState(matchId: string): MatchState {
     awayCaptureActive: false,
     awayBalls: [],
     awaySummary: null,
+    isShowingCachedData: false,
+    cachedAtIso: null,
   };
 }
 
@@ -226,6 +231,21 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
         lastDeliveryDelayMs: action.delayMs,
       };
 
+    case 'CACHED_SNAPSHOT_LOADED':
+      // Never mark cached offline snapshots as live.
+      return {
+        ...state,
+        connectionState: 'offline',
+        snapshotLoaded: true,
+        isShowingCachedData: true,
+        cachedAtIso: action.cachedAtIso,
+        cycle: action.snapshot.match.cycle,
+        lastSeq: Math.max(state.lastSeq, action.snapshot.match.latestSeq),
+        match: action.snapshot.match,
+        roster: action.snapshot.roster,
+        scorecard: action.snapshot.scorecard,
+      };
+
     case 'SNAPSHOT_LOADED': {
       const { snapshot } = action;
       const incomingCycle = snapshot.match.cycle;
@@ -242,6 +262,8 @@ export function matchReducer(state: MatchState, action: MatchAction): MatchState
       return {
         ...state,
         snapshotLoaded: true,
+        isShowingCachedData: false,
+        cachedAtIso: action.loadedAtIso ?? state.cachedAtIso,
         cycle: incomingCycle,
         lastSeq: nextLastSeq,
         roster: snapshot.roster,

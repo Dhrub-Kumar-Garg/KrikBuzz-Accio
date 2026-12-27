@@ -1,6 +1,7 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { ServiceWorkerManager } from '@/components/pwa/ServiceWorkerManager';
 import { AuthProvider } from '@/providers/AuthProvider';
 import './globals.css';
 
@@ -18,9 +19,22 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#171A18',
+};
+
 export const metadata: Metadata = {
   title: 'Krikbuzz Live',
   description: 'Match scores, ball-by-ball updates, predictions, fan chat, and grounded match Q&A.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Krikbuzz',
+  },
+  icons: {
+    icon: ['/icons/icon-192.png', '/icons/icon-512.png'],
+    apple: '/icons/apple-touch-icon.png',
+  },
 };
 
 interface RootLayoutProps {
@@ -32,6 +46,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
     <html lang="en" className={`${inter.variable} ${ibmPlexMono.variable}`}>
       <body>
         <AuthProvider>{children}</AuthProvider>
+        <ServiceWorkerManager />
       </body>
     </html>
   );

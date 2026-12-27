@@ -1,5 +1,5 @@
 import { wsServerMessageSchema } from '@krikbuzz/shared';
-import type { KrikbuzzApiClient } from './api';
+import type { KrikbuzzApiClient, MatchSnapshot } from './api';
 import { buildMatchWsUrl } from './env';
 import {
   createInitialMatchState,
@@ -7,6 +7,11 @@ import {
   type MatchAction,
   type MatchState,
 } from './matchState';
+import {
+  readCachedScorecard,
+  writeCachedScorecard,
+  type CachedScorecardRecord,
+} from './offlineCache';
 
 export const RECONNECT_BASE_DELAY_MS = 1000;
 export const RECONNECT_MAX_DELAY_MS = 15_000;
@@ -70,6 +75,10 @@ export interface MatchConnectionOptions {
   buildWsUrl?: (matchId: string, since?: number) => string;
   network?: NetworkMonitor;
   timers?: TimerScheduler;
+  scorecardCache?: {
+    read: (matchId: string) => CachedScorecardRecord | null;
+    write: (matchId: string, snapshot: MatchSnapshot, savedAtIso: string) => void;
+  };
   random?: () => number;
   onStateChange: (state: MatchState) => void;
 }
@@ -138,6 +147,10 @@ export class MatchConnection {
   private readonly resolveWsUrl: (matchId: string, since?: number) => string;
   private readonly network: NetworkMonitor;
   private readonly timers: TimerScheduler;
+  private readonly scorecardCache: {
+    read: (matchId: string) => CachedScorecardRecord | null;
+    write: (matchId: string, snapshot: MatchSnapshot, savedAtIso: string) => void;
+  };
   private readonly random: () => number;
 
   constructor(private readonly options: MatchConnectionOptions) {
@@ -146,7 +159,29 @@ export class MatchConnection {
     this.resolveWsUrl = options.buildWsUrl ?? buildMatchWsUrl;
     this.network = options.network ?? defaultNetworkMonitor();
     this.timers = options.timers ?? defaultTimers();
+    this.scorecardCache = options.scorecardCache ?? {
+      read: (matchId) => readCachedScorecard(matchId),
+      write: (matchId, snapshot, savedAtIso) => {
+        writeCachedScorecard(matchId, snapshot, savedAtIso);
+      },
+    };
     this.random = options.random ?? Math.random;
+  }
+
+  private hydrateCachedScorecardIfNeeded(): boolean {
+    if (this.state.snapshotLoaded) {
+      return false;
+    }
+    const cached = this.scorecardCache.read(this.options.matchId);
+    if (!cached) {
+      return false;
+    }
+    this.dispatch({
+      type: 'CACHED_SNAPSHOT_LOADED',
+      snapshot: cached.snapshot,
+      cachedAtIso: cached.savedAtIso,
+    });
+    return true;
   }
 
   private isStopped(): boolean {
@@ -189,6 +224,7 @@ export class MatchConnection {
         this.snapshotController?.abort();
         this.snapshotController = null;
         this.closeSocketSilently();
+        this.hydrateCachedScorecardIfNeeded();
         this.dispatch({
           type: 'CONNECTION_STATE',
           connectionState: 'offline',
@@ -198,6 +234,7 @@ export class MatchConnection {
     });
 
     if (!this.network.isOnline()) {
+      this.hydrateCachedScorecardIfNeeded();
       this.dispatch({
         type: 'CONNECTION_STATE',
         connectionState: 'offline',
@@ -379,7 +416,9 @@ export class MatchConnection {
     try {
       const snapshot = await this.options.api.getMatchSnapshot(this.options.matchId);
       if (!this.isStopped()) {
-        this.dispatch({ type: 'SNAPSHOT_LOADED', snapshot });
+        const savedAtIso = new Date().toISOString();
+        this.scorecardCache.write(this.options.matchId, snapshot, savedAtIso);
+        this.dispatch({ type: 'SNAPSHOT_LOADED', snapshot, loadedAtIso: savedAtIso });
       }
     } catch {
       // Non-fatal refresh; live stream continues with existing state.
@@ -409,6 +448,7 @@ export class MatchConnection {
   private async connectFlow(): Promise<void> {
     if (this.isStopped()) return;
     if (!this.network.isOnline()) {
+      this.hydrateCachedScorecardIfNeeded();
       this.dispatch({
         type: 'CONNECTION_STATE',
         connectionState: 'offline',
@@ -417,7 +457,7 @@ export class MatchConnection {
       return;
     }
 
-    if (!this.state.snapshotLoaded) {
+    if (!this.state.snapshotLoaded || this.state.isShowingCachedData) {
       this.dispatch({
         type: 'CONNECTION_STATE',
         connectionState: 'connecting',
@@ -434,11 +474,21 @@ export class MatchConnection {
         });
         if (this.isStopped() || controller.signal.aborted) return;
         this.snapshotController = null;
-        this.dispatch({ type: 'SNAPSHOT_LOADED', snapshot });
+        const savedAtIso = new Date().toISOString();
+        this.scorecardCache.write(this.options.matchId, snapshot, savedAtIso);
+        this.dispatch({ type: 'SNAPSHOT_LOADED', snapshot, loadedAtIso: savedAtIso });
         void this.seedSecondaryData();
       } catch (error: unknown) {
         if (this.isStopped() || controller.signal.aborted) return;
         this.snapshotController = null;
+        const loadedCache = this.hydrateCachedScorecardIfNeeded();
+        if (loadedCache) {
+          this.dispatch({
+            type: 'CONNECTION_STATE',
+            connectionState: 'offline',
+            error: 'Offline: showing cached scorecard',
+          });
+        }
         const message = error instanceof Error ? error.message : 'Failed to load match snapshot';
         this.scheduleReconnect(message);
         return;
