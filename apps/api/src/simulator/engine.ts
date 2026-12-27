@@ -10,6 +10,11 @@ import {
   type Scoreboard,
   type TeamRoster,
 } from '@krikbuzz/shared';
+import {
+  settleOverPredictions,
+  voidOpenPredictions,
+  type OverSettlement,
+} from '../predictions/service.js';
 
 export type RandomFn = () => number;
 
@@ -78,6 +83,7 @@ export type AdvanceBallResult =
       inningsCompleted: boolean;
       matchCompleted: boolean;
       nextCycle: number;
+      overSettlement: OverSettlement | null;
       scorecard: MatchScorecard;
     };
 
@@ -469,6 +475,68 @@ export async function advanceOneBallWithClient(
       [seq, nextCycle, nextInnings, nextOver, nextTarget, matchId],
     );
 
+    const nowIso = now.toISOString();
+    const overJustCompleted = newBall.isLegal && postInnings.legalBalls % 6 === 0;
+    let overSettlement: OverSettlement | null = null;
+
+    if (overJustCompleted) {
+      const scored = await settleOverPredictions(
+        client,
+        matchId,
+        activeCycle,
+        newBall.innings,
+        newBall.over,
+        nowIso,
+      );
+      let voidedCount = 0;
+      if (inningsCompleted) {
+        voidedCount += await voidOpenPredictions(
+          client,
+          matchId,
+          activeCycle,
+          newBall.innings,
+          newBall.over + 1,
+          nowIso,
+        );
+      }
+      if (matchCompleted) {
+        // Safety sweep: completed cycles must not retain any open prediction rows.
+        voidedCount += await voidOpenPredictions(client, matchId, activeCycle, 1, 1, nowIso);
+      }
+      overSettlement = {
+        matchId,
+        cycle: activeCycle,
+        innings: newBall.innings,
+        over: newBall.over,
+        totalRuns: scored.totalRuns,
+        actualBucket: scored.actualBucket,
+        scoredCount: scored.scoredCount,
+        voidedCount,
+      };
+    } else if (inningsCompleted) {
+      let voidedCount = await voidOpenPredictions(
+        client,
+        matchId,
+        activeCycle,
+        newBall.innings,
+        newBall.over,
+        nowIso,
+      );
+      if (matchCompleted) {
+        voidedCount += await voidOpenPredictions(client, matchId, activeCycle, 1, 1, nowIso);
+      }
+      overSettlement = {
+        matchId,
+        cycle: activeCycle,
+        innings: newBall.innings,
+        over: newBall.over,
+        totalRuns: 0,
+        actualBucket: null,
+        scoredCount: 0,
+        voidedCount,
+      };
+    }
+
     await client.query('COMMIT');
 
     return {
@@ -481,12 +549,13 @@ export async function advanceOneBallWithClient(
         totalRuns: newBall.runsBat + newBall.extras,
         commentary: null,
         commentarySource: null,
-        serverTs: now.toISOString(),
+        serverTs: nowIso,
         scoreboard: postScorecard.scoreboard,
       },
       inningsCompleted,
       matchCompleted,
       nextCycle,
+      overSettlement,
       scorecard: postScorecard,
     };
   } catch (error) {

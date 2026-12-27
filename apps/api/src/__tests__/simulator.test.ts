@@ -172,6 +172,12 @@ class FakeTransactionalDb {
           }
           return makeQueryResult([], existing ? 1 : 0);
         }
+        if (normalized.includes('COALESCE(SUM(runs_bat + extras)')) {
+          return makeQueryResult([{ over_runs: 0 }], 1);
+        }
+        if (normalized.startsWith('UPDATE predictions')) {
+          return makeQueryResult([], 0);
+        }
         throw new Error(`Unexpected SQL in fake DB: ${normalized}`);
       },
     } as unknown as PoolClient;

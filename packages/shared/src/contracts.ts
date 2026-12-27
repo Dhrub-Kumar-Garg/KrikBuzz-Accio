@@ -303,6 +303,7 @@ export const predictionSchema = z.object({
   points: z.number().int().min(0).max(10).nullable(),
   actualBucket: predictionBucketSchema.nullable(),
   createdAt: z.string().datetime(),
+  scoredAt: z.string().datetime().nullable().optional(),
 });
 export type Prediction = z.infer<typeof predictionSchema>;
 
@@ -311,6 +312,37 @@ export const createPredictionResponseSchema = z.object({
   prediction: predictionSchema,
 });
 export type CreatePredictionResponse = z.infer<typeof createPredictionResponseSchema>;
+
+/** [ADDITION] Envelope for GET /api/matches/:id/predictions/me response. */
+export const myPredictionsResponseSchema = z.object({
+  predictions: z.array(predictionSchema),
+});
+export type MyPredictionsResponse = z.infer<typeof myPredictionsResponseSchema>;
+
+/** [ADDITION] Query params for GET /api/matches/:id/predictions/distribution. */
+export const predictionDistributionQuerySchema = z.object({
+  innings: z.coerce
+    .number()
+    .int()
+    .refine((value): value is 1 | 2 => value === 1 || value === 2, 'innings must be 1 or 2')
+    .optional(),
+  over: z.coerce.number().int().positive().optional(),
+});
+export type PredictionDistributionQuery = z.infer<typeof predictionDistributionQuerySchema>;
+
+/** [ADDITION] Response for GET /api/matches/:id/predictions/distribution (only after over locks). */
+export const predictionDistributionResponseSchema = z.object({
+  cycle: z.number().int().positive(),
+  innings: inningsSchema,
+  over: z.number().int().positive(),
+  total: z.number().int().nonnegative(),
+  counts: z.object({
+    '0-5': z.number().int().nonnegative(),
+    '6-10': z.number().int().nonnegative(),
+    '11+': z.number().int().nonnegative(),
+  }),
+});
+export type PredictionDistributionResponse = z.infer<typeof predictionDistributionResponseSchema>;
 
 /** [ADDITION] Leaderboard row shape. */
 export const leaderboardEntrySchema = z.object({
@@ -476,6 +508,20 @@ export const wsSummaryMessageSchema = z.object({
 });
 export type WsSummaryMessage = z.infer<typeof wsSummaryMessageSchema>;
 
+/** [ADDITION] Broadcast when an over is scored or voided after its final delivery. */
+export const wsOverScoredMessageSchema = z.object({
+  type: z.literal('over_scored'),
+  matchId: matchIdSchema,
+  cycle: z.number().int().positive(),
+  innings: inningsSchema,
+  over: z.number().int().positive(),
+  totalRuns: z.number().int().nonnegative(),
+  actualBucket: predictionBucketSchema.nullable(),
+  scoredCount: z.number().int().nonnegative(),
+  voidedCount: z.number().int().nonnegative(),
+});
+export type WsOverScoredMessage = z.infer<typeof wsOverScoredMessageSchema>;
+
 /** [ADDITION] Structured WebSocket error frame. */
 export const wsErrorMessageSchema = z.object({
   type: z.literal('error'),
@@ -489,6 +535,7 @@ export const wsServerMessageSchema = z.discriminatedUnion('type', [
   wsCommentaryMessageSchema,
   wsChatMessageSchema,
   wsLeaderboardMessageSchema,
+  wsOverScoredMessageSchema,
   wsSummaryMessageSchema,
   wsErrorMessageSchema,
 ]);

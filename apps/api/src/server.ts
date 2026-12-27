@@ -4,6 +4,7 @@ import { PostgresUserRepository } from './auth/repository.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
 import { PostgresMatchRepository } from './matches/repository.js';
+import { PostgresPredictionRepository } from './predictions/repository.js';
 import { createRedisEvalClient, RedisRateLimiter } from './rateLimit/redisRateLimiter.js';
 import { RedisMatchEventBus } from './realtime/eventBus.js';
 import {
@@ -35,6 +36,7 @@ function startServer(): void {
   const redisSubscriber = createRedisClient(env.REDIS_URL, env.HEALTH_CHECK_TIMEOUT_MS);
   const users = new PostgresUserRepository(pool);
   const matches = new PostgresMatchRepository(pool);
+  const predictions = new PostgresPredictionRepository(pool);
   const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
   const loginRateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
 
@@ -45,6 +47,12 @@ function startServer(): void {
     const result = await advanceOneBall(pool, matchId, minGapMs !== undefined ? { minGapMs } : {});
     if (!result.skipped) {
       await eventBus.publish(result.ball.matchId, persistedBallToWsMessage(result.ball));
+      if (result.overSettlement) {
+        await eventBus.publish(result.ball.matchId, {
+          type: 'over_scored',
+          ...result.overSettlement,
+        });
+      }
     }
     return result;
   };
@@ -61,6 +69,7 @@ function startServer(): void {
       loginRateLimiter,
     },
     matches,
+    predictions,
     simulateBall: async (matchId: string) => {
       const result = await advanceAndPublish(matchId);
       if (result.skipped) {

@@ -10,6 +10,8 @@ import type { Ball } from '@krikbuzz/shared';
 import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
 import type { MatchRepository } from './matches/repository.js';
 import { createMatchesRouter } from './matches/routes.js';
+import type { PredictionRepository } from './predictions/repository.js';
+import { createPredictionsRouter } from './predictions/routes.js';
 
 export type DependencyProbe = () => Promise<boolean>;
 
@@ -20,6 +22,7 @@ export interface AppDependencies {
   bodyLimit: string;
   auth?: AuthDependencies;
   matches?: MatchRepository;
+  predictions?: PredictionRepository;
   simulateBall?: (matchId: string) => Promise<Ball>;
 }
 
@@ -110,6 +113,16 @@ export function createApp(deps: AppDependencies): Express {
         matches: deps.matches,
         ...(deps.auth ? { auth: deps.auth } : {}),
         ...(deps.simulateBall ? { simulateBall: deps.simulateBall } : {}),
+      }),
+    );
+  }
+
+  if (deps.predictions && deps.auth) {
+    app.use(
+      '/api/matches',
+      createPredictionsRouter({
+        predictions: deps.predictions,
+        auth: deps.auth,
       }),
     );
   }
