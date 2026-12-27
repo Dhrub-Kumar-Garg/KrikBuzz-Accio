@@ -159,7 +159,14 @@ export function PushAlertsButton() {
       setSubscribed(true);
       setFeedback('Wicket alerts enabled.');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to enable push alerts.');
+      const raw = err instanceof Error ? err.message : '';
+      if (/push service error/i.test(raw)) {
+        setError(
+          'Push service unavailable in this browser or network (common in Brave unless Google Push is enabled, Incognito, or blocked DNS/VPN). Try Google Chrome.',
+        );
+      } else {
+        setError(raw.length > 0 ? raw : 'Unable to enable push alerts.');
+      }
     } finally {
       setBusy(false);
     }

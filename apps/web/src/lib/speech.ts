@@ -111,7 +111,7 @@ export function mapSpeechErrorToMessage(errorCode: string): string | null {
     case 'audio-capture':
       return 'No microphone detected. Check your device settings or type your question.';
     case 'network':
-      return 'Speech recognition requires an active network connection.';
+      return 'Speech service could not be reached. Check your network, or try Google Chrome — browsers like Brave or in-app WebViews can block browser speech services even when online.';
     case 'aborted':
       return null;
     default:

@@ -174,4 +174,9 @@ Behavior:
 - **Android (Chrome, Edge, Firefox):** Requires **HTTPS** in production (`localhost` works locally). Battery optimization, Data Saver, or Do Not Disturb can delay background delivery.
 - **Desktop browsers:** Works over HTTPS (or `localhost`). Revoking permission or clearing site data causes `404`/`410`, removing the endpoint server-side.
 - **Development mode:** The service worker registers when `NODE_ENV=production` (or `NEXT_PUBLIC_ENABLE_SW=true`) so Next.js dev HMR assets are never cached stale.
-- **Honest verification status:** Unit tests and live HTTPS asset/key checks pass for Web Push, PWA offline cache, and Web Speech API (`en-IN` / `hi-IN`). End-to-end tests on a **physical phone** (airplane-mode installed PWA, closed-app push alert delivery, live microphone voice input) have **not** been run from this CLI environment.
+- **Other Chromium browsers (Brave, forks, in-app WebViews):** Even when online and `Live`, Brave disables Google Push/FCM by default (`Registration failed - push service error`) and browsers without access to Google's cloud speech servers return `SpeechRecognition` `error: "network"`. Use Google Chrome on Android (or Safari Add-to-Home-Screen on iOS).
+- **Real-device verification status (2026-12-27):** Verified working live on **https://3.111.119.208.sslip.io** on a real mobile phone in **Google Chrome**:
+  - Offline PWA scorecard in airplane mode (**PASS** — shows `Offline, last updated HH:MM`, recovers to `Live` when back online; fixed in `79b1376`).
+  - Web Push wicket alerts (**PASS** in Chrome).
+  - Voice "Ask the match" over HTTPS (**PASS** in Chrome).
+    _(Physical iOS Safari Add-to-Home-Screen testing has not been run from this environment.)_
