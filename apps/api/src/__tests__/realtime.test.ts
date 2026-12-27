@@ -479,4 +479,66 @@ describe('RedisMatchEventBus', () => {
 
     await bus.close();
   });
+
+  it('waits for a cold subscriber to reach ready across 50 concurrent subscribe calls', async () => {
+    const subEmitter = new EventEmitter();
+    let connectCalls = 0;
+    const subscribedChannels: string[] = [];
+
+    const fakePublisher = {
+      status: 'ready',
+      connect: () => Promise.resolve(),
+      publish: (channel: string, payload: string) => {
+        subEmitter.emit('message', channel, payload);
+        return Promise.resolve(1);
+      },
+    } as unknown as Redis;
+
+    let subStatus: 'wait' | 'connecting' | 'ready' = 'wait';
+    const fakeSubscriber = Object.assign(subEmitter, {
+      get status() {
+        return subStatus;
+      },
+      connect() {
+        connectCalls += 1;
+        subStatus = 'connecting';
+        setTimeout(() => {
+          subStatus = 'ready';
+          subEmitter.emit('ready');
+        }, 20);
+        // Simulate ioredis resolving connect() before the stream is ready.
+        return Promise.resolve();
+      },
+      subscribe(channel: string) {
+        if (subStatus !== 'ready') {
+          return Promise.reject(
+            new Error("Stream isn't writeable and enableOfflineQueue options is false"),
+          );
+        }
+        subscribedChannels.push(channel);
+        return Promise.resolve(1);
+      },
+      unsubscribe: () => Promise.resolve(1),
+      quit: () => Promise.resolve('OK'),
+    }) as unknown as Redis;
+
+    const bus = new RedisMatchEventBus(fakePublisher, fakeSubscriber);
+    let receivedCount = 0;
+    const unsubs = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        bus.subscribe('demo', () => {
+          receivedCount += 1;
+        }),
+      ),
+    );
+
+    expect(connectCalls).toBe(1);
+    expect(subscribedChannels).toEqual(['match:demo']);
+
+    await bus.publish('demo', ballToWsMessage(makeBall('demo', 1)));
+    expect(receivedCount).toBe(50);
+
+    await Promise.all(unsubs.map((fn) => fn()));
+    await bus.close();
+  });
 });

@@ -95,6 +95,7 @@ export function createApp(deps: AppDependencies): Express {
         runProbeSafely(deps.checkRedis),
       ]);
 
+      res.setHeader('X-Server-Time-Ms', String(Date.now()));
       if (postgresOk && redisOk) {
         res.status(200).json(healthResponseSchema.parse({ status: 'ok' }));
         return;

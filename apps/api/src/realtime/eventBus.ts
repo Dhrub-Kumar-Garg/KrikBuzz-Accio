@@ -85,6 +85,7 @@ export class InMemoryMatchEventBus implements MatchEventBus {
 export class RedisMatchEventBus implements MatchEventBus {
   private readonly listeners = new Map<string, Set<MatchEventHandler>>();
   private readonly pendingSubscribes = new Map<string, Promise<void>>();
+  private readonly readyPromises = new WeakMap<Redis, Promise<void>>();
   private readonly onMessage: (channel: string, payload: string) => void;
   private closed = false;
 
@@ -121,21 +122,92 @@ export class RedisMatchEventBus implements MatchEventBus {
     this.subscriber.on('message', this.onMessage);
   }
 
-  async publish(matchId: string, event: WsServerMessage): Promise<void> {
-    if (this.publisher.status === 'wait') {
-      await this.publisher.connect();
+  /**
+   * Shares a single readiness wait per client so concurrent cold-start callers
+   * never issue Redis commands before the TLS stream reaches `ready`.
+   */
+  private ensureReady(client: Redis, timeoutMs = 10_000): Promise<void> {
+    if (client.status === 'ready') {
+      return Promise.resolve();
     }
+    if (client.status === 'end') {
+      return Promise.reject(new Error('Redis client is closed'));
+    }
+
+    const existing = this.readyPromises.get(client);
+    if (existing) {
+      return existing;
+    }
+
+    const promise = new Promise<void>((resolve, reject) => {
+      let settled = false;
+
+      const cleanup = (): void => {
+        clearTimeout(timer);
+        client.off('ready', onReady);
+        client.off('end', onEnd);
+      };
+
+      const finishResolve = (): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+
+      const finishReject = (error: unknown): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      };
+
+      const onReady = (): void => {
+        finishResolve();
+      };
+
+      const onEnd = (): void => {
+        finishReject(new Error('Redis connection ended before becoming ready'));
+      };
+
+      const timer = setTimeout(() => {
+        finishReject(new Error(`Timed out waiting for Redis client to become ready`));
+      }, timeoutMs);
+
+      client.once('ready', onReady);
+      client.once('end', onEnd);
+
+      if (client.status === 'wait') {
+        void client.connect().catch((error: unknown) => {
+          finishReject(error);
+        });
+      }
+    }).finally(() => {
+      this.readyPromises.delete(client);
+    });
+
+    this.readyPromises.set(client, promise);
+    return promise;
+  }
+
+  async publish(matchId: string, event: WsServerMessage): Promise<void> {
+    await this.ensureReady(this.publisher);
     const channel = matchChannelName(matchId);
     const stamped = stampEventBeforePublish(event, this.now);
     await this.publisher.publish(channel, JSON.stringify(stamped));
   }
 
+  private isClosed(): boolean {
+    return this.closed;
+  }
+
   async subscribe(matchId: string, handler: MatchEventHandler): Promise<() => Promise<void>> {
-    if (this.closed) {
+    if (this.isClosed()) {
       throw new Error('Event bus is closed');
     }
-    if (this.subscriber.status === 'wait') {
-      await this.subscriber.connect();
+    await this.ensureReady(this.subscriber);
+    if (this.isClosed()) {
+      throw new Error('Event bus is closed');
     }
 
     const channel = matchChannelName(matchId);
@@ -164,7 +236,15 @@ export class RedisMatchEventBus implements MatchEventBus {
     } else {
       const inFlight = this.pendingSubscribes.get(channel);
       if (inFlight) {
-        await inFlight;
+        try {
+          await inFlight;
+        } catch (error) {
+          handlers.delete(handler);
+          if (handlers.size === 0) {
+            this.listeners.delete(channel);
+          }
+          throw error;
+        }
       }
     }
 
