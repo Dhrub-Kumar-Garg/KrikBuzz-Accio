@@ -775,6 +775,10 @@ a:hover {
   align-items: start;
 }
 
+.mc-grid--lowdata {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .mc-main,
 .mc-side {
   min-width: 0;

@@ -51,6 +51,8 @@ function MatchCentreWorkspace() {
     dismissAwaySummary,
     tvDelaySeconds,
     tvDelayBuffering,
+    lowDataMode,
+    setLowDataMode,
     setTvDelaySeconds,
   } = useMatch();
   const [leftTab, setLeftTab] = useState<string>('commentary');
@@ -100,7 +102,7 @@ function MatchCentreWorkspace() {
         </div>
       </header>
 
-      <main className="mc-grid">
+      <main className={lowDataMode ? 'mc-grid mc-grid--lowdata' : 'mc-grid'}>
         <div className="mc-main">
           <Scoreboard />
 
@@ -109,39 +111,62 @@ function MatchCentreWorkspace() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 'var(--space-3)',
+              gap: 'var(--space-2)',
               flexWrap: 'wrap',
             }}
           >
-            <div className="kb-tv-sync">
-              <span className="kb-stat-label">TV sync</span>
-              <div className="kb-tv-sync-group" role="group" aria-label="TV sync delay">
-                {TV_SYNC_DELAY_OPTIONS.map((seconds) => (
-                  <button
-                    key={seconds}
-                    type="button"
-                    className="kb-tv-sync-btn"
-                    aria-pressed={tvDelaySeconds === seconds}
-                    onClick={() => {
-                      setTvDelaySeconds(seconds);
-                    }}
-                  >
-                    {seconds === 0 ? 'Live' : `${String(seconds)}s`}
-                  </button>
-                ))}
-              </div>
-              {tvDelaySeconds > 0 ? (
-                <span className="kb-section-meta">
-                  {tvDelayBuffering ? 'Buffering' : `Delayed ${String(tvDelaySeconds)}s`}
-                </span>
-              ) : null}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 'var(--space-2)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <Button
+                variant={lowDataMode ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={lowDataMode}
+                onClick={() => {
+                  setLowDataMode(!lowDataMode);
+                }}
+              >
+                {lowDataMode ? 'Low-data: ON' : 'Low-data mode'}
+              </Button>
+              {!lowDataMode ? (
+                <div className="kb-tv-sync">
+                  <span className="kb-stat-label">TV sync</span>
+                  <div className="kb-tv-sync-group" role="group" aria-label="TV sync delay">
+                    {TV_SYNC_DELAY_OPTIONS.map((seconds) => (
+                      <button
+                        key={seconds}
+                        type="button"
+                        className="kb-tv-sync-btn"
+                        aria-pressed={tvDelaySeconds === seconds}
+                        onClick={() => {
+                          setTvDelaySeconds(seconds);
+                        }}
+                      >
+                        {seconds === 0 ? 'Live' : `${String(seconds)}s`}
+                      </button>
+                    ))}
+                  </div>
+                  {tvDelaySeconds > 0 ? (
+                    <span className="kb-section-meta">
+                      {tvDelayBuffering ? 'Buffering' : `Delayed ${String(tvDelaySeconds)}s`}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <span className="kb-section-meta">Chat and charts paused to save data.</span>
+              )}
             </div>
-            <PushAlertsButton />
+            {!lowDataMode ? <PushAlertsButton /> : null}
           </div>
 
-          <MatchRewindBar />
+          {!lowDataMode ? <MatchRewindBar /> : null}
 
-          {awaySummary ? (
+          {!lowDataMode && awaySummary ? (
             <div className="kb-away-banner">
               <span>
                 <strong>While you were away:</strong> {awaySummary.ballCount} ball
@@ -162,68 +187,80 @@ function MatchCentreWorkspace() {
             </div>
           ) : null}
 
-          <div className="mc-desktop-only">
-            <Tabs
-              idPrefix="desk-left"
-              items={leftItems}
-              activeId={leftTab}
-              onChange={setLeftTab}
-              ariaLabel="Match views"
-            />
-            <div
-              id={`desk-left-panel-${leftTab}`}
-              role="tabpanel"
-              aria-labelledby={`desk-left-tab-${leftTab}`}
-            >
-              {leftTab === 'commentary' ? <CommentaryPanel highlightSeq={highlightSeq} /> : null}
-              {leftTab === 'scorecard' ? <ScorecardPanel /> : null}
-              {leftTab === 'momentum' ? <MomentumPanel /> : null}
-            </div>
-          </div>
+          {lowDataMode ? (
+            <CommentaryPanel highlightSeq={highlightSeq} />
+          ) : (
+            <>
+              <div className="mc-desktop-only">
+                <Tabs
+                  idPrefix="desk-left"
+                  items={leftItems}
+                  activeId={leftTab}
+                  onChange={setLeftTab}
+                  ariaLabel="Match views"
+                />
+                <div
+                  id={`desk-left-panel-${leftTab}`}
+                  role="tabpanel"
+                  aria-labelledby={`desk-left-tab-${leftTab}`}
+                >
+                  {leftTab === 'commentary' ? (
+                    <CommentaryPanel highlightSeq={highlightSeq} />
+                  ) : null}
+                  {leftTab === 'scorecard' ? <ScorecardPanel /> : null}
+                  {leftTab === 'momentum' ? <MomentumPanel /> : null}
+                </div>
+              </div>
 
-          <div className="mc-mobile-only">
-            <Tabs
-              idPrefix="mob"
-              items={mobileItems}
-              activeId={mobileTab}
-              onChange={setMobileTab}
-              ariaLabel="Match panels"
-            />
-            <div
-              id={`mob-panel-${mobileTab}`}
-              role="tabpanel"
-              aria-labelledby={`mob-tab-${mobileTab}`}
-            >
-              {mobileTab === 'commentary' ? <CommentaryPanel highlightSeq={highlightSeq} /> : null}
-              {mobileTab === 'scorecard' ? <ScorecardPanel /> : null}
-              {mobileTab === 'momentum' ? <MomentumPanel /> : null}
-              {mobileTab === 'predictions' ? <PredictionsPanel /> : null}
-              {mobileTab === 'chat' ? <ChatPanel /> : null}
-              {mobileTab === 'ask' ? <AskPanel /> : null}
-              {mobileTab === 'leaderboard' ? <LeaderboardPanel /> : null}
-            </div>
-          </div>
+              <div className="mc-mobile-only">
+                <Tabs
+                  idPrefix="mob"
+                  items={mobileItems}
+                  activeId={mobileTab}
+                  onChange={setMobileTab}
+                  ariaLabel="Match panels"
+                />
+                <div
+                  id={`mob-panel-${mobileTab}`}
+                  role="tabpanel"
+                  aria-labelledby={`mob-tab-${mobileTab}`}
+                >
+                  {mobileTab === 'commentary' ? (
+                    <CommentaryPanel highlightSeq={highlightSeq} />
+                  ) : null}
+                  {mobileTab === 'scorecard' ? <ScorecardPanel /> : null}
+                  {mobileTab === 'momentum' ? <MomentumPanel /> : null}
+                  {mobileTab === 'predictions' ? <PredictionsPanel /> : null}
+                  {mobileTab === 'chat' ? <ChatPanel /> : null}
+                  {mobileTab === 'ask' ? <AskPanel /> : null}
+                  {mobileTab === 'leaderboard' ? <LeaderboardPanel /> : null}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        <aside className="mc-side mc-desktop-only" aria-label="Interactive match panels">
-          <PredictionsPanel />
-          <Tabs
-            idPrefix="desk-right"
-            items={rightItems}
-            activeId={rightTab}
-            onChange={setRightTab}
-            ariaLabel="Fan interaction tabs"
-          />
-          <div
-            id={`desk-right-panel-${rightTab}`}
-            role="tabpanel"
-            aria-labelledby={`desk-right-tab-${rightTab}`}
-          >
-            {rightTab === 'chat' ? <ChatPanel /> : null}
-            {rightTab === 'ask' ? <AskPanel /> : null}
-            {rightTab === 'leaderboard' ? <LeaderboardPanel /> : null}
-          </div>
-        </aside>
+        {!lowDataMode ? (
+          <aside className="mc-side mc-desktop-only" aria-label="Interactive match panels">
+            <PredictionsPanel />
+            <Tabs
+              idPrefix="desk-right"
+              items={rightItems}
+              activeId={rightTab}
+              onChange={setRightTab}
+              ariaLabel="Fan interaction tabs"
+            />
+            <div
+              id={`desk-right-panel-${rightTab}`}
+              role="tabpanel"
+              aria-labelledby={`desk-right-tab-${rightTab}`}
+            >
+              {rightTab === 'chat' ? <ChatPanel /> : null}
+              {rightTab === 'ask' ? <AskPanel /> : null}
+              {rightTab === 'leaderboard' ? <LeaderboardPanel /> : null}
+            </div>
+          </aside>
+        ) : null}
       </main>
 
       <footer className="mc-footer">

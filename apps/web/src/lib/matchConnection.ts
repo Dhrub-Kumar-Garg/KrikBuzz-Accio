@@ -80,6 +80,8 @@ export interface MatchConnectionOptions {
     write: (matchId: string, snapshot: MatchSnapshot, savedAtIso: string) => void;
   };
   random?: () => number;
+  /** When returning false (e.g. low-data mode), chat history is not fetched and chat frames are ignored. */
+  shouldLoadChat?: () => boolean;
   onStateChange: (state: MatchState) => void;
 }
 
@@ -381,12 +383,13 @@ export class MatchConnection {
   }
 
   private async seedSecondaryData(): Promise<void> {
+    const loadChat = this.options.shouldLoadChat ? this.options.shouldLoadChat() : true;
     const ballsPromise = this.options.api.getBallsSince
       ? this.options.api.getBallsSince(this.options.matchId, 0)
       : null;
 
     const [chatRes, summariesRes, leaderboardRes, ballsRes] = await Promise.allSettled([
-      this.options.api.getChatMessages(this.options.matchId, 50),
+      loadChat ? this.options.api.getChatMessages(this.options.matchId, 50) : Promise.resolve(null),
       this.options.api.getSummaries(this.options.matchId),
       this.options.api.getLeaderboard(this.options.matchId),
       ballsPromise ?? Promise.resolve(null),
@@ -396,7 +399,7 @@ export class MatchConnection {
     if (ballsRes.status === 'fulfilled' && ballsRes.value !== null) {
       this.dispatch({ type: 'SEED_BALLS', balls: ballsRes.value.balls });
     }
-    if (chatRes.status === 'fulfilled') {
+    if (chatRes.status === 'fulfilled' && chatRes.value !== null) {
       this.dispatch({ type: 'SEED_CHAT', messages: chatRes.value.messages });
     }
     if (summariesRes.status === 'fulfilled') {
@@ -405,6 +408,25 @@ export class MatchConnection {
     if (leaderboardRes.status === 'fulfilled') {
       this.dispatch({ type: 'SEED_LEADERBOARD', leaderboard: leaderboardRes.value.leaderboard });
     }
+  }
+
+  refreshChat(): void {
+    if (this.isStopped() || !this.network.isOnline()) {
+      return;
+    }
+    if (this.options.shouldLoadChat && !this.options.shouldLoadChat()) {
+      return;
+    }
+    void this.options.api
+      .getChatMessages(this.options.matchId, 50)
+      .then((res) => {
+        if (!this.isStopped()) {
+          this.dispatch({ type: 'SEED_CHAT', messages: res.messages });
+        }
+      })
+      .catch(() => {
+        // Non-fatal lazy load.
+      });
   }
 
   private async refreshSnapshot(): Promise<void> {
@@ -557,6 +579,14 @@ export class MatchConnection {
       const parsed = wsServerMessageSchema.safeParse(json);
       if (!parsed.success) {
         console.warn('Ignoring invalid WebSocket message frame');
+        return;
+      }
+
+      if (
+        parsed.data.type === 'chat' &&
+        this.options.shouldLoadChat &&
+        !this.options.shouldLoadChat()
+      ) {
         return;
       }
 

@@ -35,6 +35,7 @@ export function Scoreboard() {
     tvDelayBuffering,
     isRewinding,
     newBallsWhileRewound,
+    lowDataMode,
     exitRewind,
     retryConnection,
   } = useMatch();
@@ -279,102 +280,106 @@ export function Scoreboard() {
           </div>
         </div>
 
-        <div className="kb-sb-rates">
-          <div>
-            <span className="kb-sb-rate-label">Overs</span>
-            <span className="kb-sb-rate-val">
-              <FlashValue value={overs} />
-            </span>
-          </div>
-          <div>
-            <span className="kb-sb-rate-label">Run rate</span>
-            <span className="kb-sb-rate-val">
-              <FlashValue value={runRate} />
-            </span>
-          </div>
-          <div>
-            <span className="kb-sb-rate-label">Target</span>
-            <span className="kb-sb-rate-val">
-              <FlashValue value={target ?? '—'} />
-            </span>
-          </div>
-          <div>
-            <span className="kb-sb-rate-label">Req rate</span>
-            <span className="kb-sb-rate-val">
-              <FlashValue
-                value={
-                  requiredRunRate ?? (requiredRuns !== null ? `${String(requiredRuns)}r` : '—')
-                }
-              />
-            </span>
-          </div>
-        </div>
-
-        <div className="kb-sb-crease">
-          <div>
-            <p className="kb-sb-subhead">Batters</p>
-            <div className="kb-sb-player-list">
-              {strikerName ? (
-                <div className="kb-sb-player-row">
-                  <span className="kb-sb-player-name kb-sb-player-name--striker">
-                    {strikerName} *
-                  </span>
-                  <span className="kb-sb-player-fig">
-                    <FlashValue value={striker?.runs ?? 0} />
-                    <span className="kb-sb-player-sub">
-                      (<FlashValue value={striker?.balls ?? 0} />)
-                    </span>
-                  </span>
-                </div>
-              ) : nonStrikerName ? (
-                <span className="kb-sb-meta">
-                  {wickets >= 10 || activeInnings?.isComplete
-                    ? 'Innings complete'
-                    : 'New batter arriving'}
-                </span>
-              ) : (
-                <span className="kb-sb-meta">Waiting for first delivery</span>
-              )}
-              {nonStrikerName ? (
-                <div className="kb-sb-player-row">
-                  <span className="kb-sb-player-name">{nonStrikerName}</span>
-                  <span className="kb-sb-player-fig">
-                    <FlashValue value={nonStriker?.runs ?? 0} />
-                    <span className="kb-sb-player-sub">
-                      (<FlashValue value={nonStriker?.balls ?? 0} />)
-                    </span>
-                  </span>
-                </div>
-              ) : null}
+        {!lowDataMode ? (
+          <div className="kb-sb-rates">
+            <div>
+              <span className="kb-sb-rate-label">Overs</span>
+              <span className="kb-sb-rate-val">
+                <FlashValue value={overs} />
+              </span>
+            </div>
+            <div>
+              <span className="kb-sb-rate-label">Run rate</span>
+              <span className="kb-sb-rate-val">
+                <FlashValue value={runRate} />
+              </span>
+            </div>
+            <div>
+              <span className="kb-sb-rate-label">Target</span>
+              <span className="kb-sb-rate-val">
+                <FlashValue value={target ?? '—'} />
+              </span>
+            </div>
+            <div>
+              <span className="kb-sb-rate-label">Req rate</span>
+              <span className="kb-sb-rate-val">
+                <FlashValue
+                  value={
+                    requiredRunRate ?? (requiredRuns !== null ? `${String(requiredRuns)}r` : '—')
+                  }
+                />
+              </span>
             </div>
           </div>
+        ) : null}
 
-          <div>
-            <p className="kb-sb-subhead">Bowler</p>
-            <div className="kb-sb-player-list">
-              {bowlerName ? (
-                <div className="kb-sb-player-row">
-                  <span className="kb-sb-player-name">{bowlerName}</span>
-                  <span className="kb-sb-player-fig">
-                    <FlashValue value={bowler?.wickets ?? 0} tone="red" />-
-                    <FlashValue value={bowler?.runs ?? 0} />
-                    <span className="kb-sb-player-sub">
-                      (<FlashValue value={bowler?.overs ?? '0.0'} /> ov · econ{' '}
-                      <FlashValue value={formatRunRate(bowler?.economy ?? 0)} />)
+        {!lowDataMode ? (
+          <div className="kb-sb-crease">
+            <div>
+              <p className="kb-sb-subhead">Batters</p>
+              <div className="kb-sb-player-list">
+                {strikerName ? (
+                  <div className="kb-sb-player-row">
+                    <span className="kb-sb-player-name kb-sb-player-name--striker">
+                      {strikerName} *
                     </span>
+                    <span className="kb-sb-player-fig">
+                      <FlashValue value={striker?.runs ?? 0} />
+                      <span className="kb-sb-player-sub">
+                        (<FlashValue value={striker?.balls ?? 0} />)
+                      </span>
+                    </span>
+                  </div>
+                ) : nonStrikerName ? (
+                  <span className="kb-sb-meta">
+                    {wickets >= 10 || activeInnings?.isComplete
+                      ? 'Innings complete'
+                      : 'New batter arriving'}
                   </span>
-                </div>
-              ) : (
-                <span className="kb-sb-meta">No bowler assigned yet</span>
-              )}
-              {requiredRuns !== null && requiredRuns > 0 ? (
-                <span className="kb-sb-meta">
-                  Need <FlashValue value={requiredRuns} /> run{requiredRuns === 1 ? '' : 's'}
-                </span>
-              ) : null}
+                ) : (
+                  <span className="kb-sb-meta">Waiting for first delivery</span>
+                )}
+                {nonStrikerName ? (
+                  <div className="kb-sb-player-row">
+                    <span className="kb-sb-player-name">{nonStrikerName}</span>
+                    <span className="kb-sb-player-fig">
+                      <FlashValue value={nonStriker?.runs ?? 0} />
+                      <span className="kb-sb-player-sub">
+                        (<FlashValue value={nonStriker?.balls ?? 0} />)
+                      </span>
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div>
+              <p className="kb-sb-subhead">Bowler</p>
+              <div className="kb-sb-player-list">
+                {bowlerName ? (
+                  <div className="kb-sb-player-row">
+                    <span className="kb-sb-player-name">{bowlerName}</span>
+                    <span className="kb-sb-player-fig">
+                      <FlashValue value={bowler?.wickets ?? 0} tone="red" />-
+                      <FlashValue value={bowler?.runs ?? 0} />
+                      <span className="kb-sb-player-sub">
+                        (<FlashValue value={bowler?.overs ?? '0.0'} /> ov · econ{' '}
+                        <FlashValue value={formatRunRate(bowler?.economy ?? 0)} />)
+                      </span>
+                    </span>
+                  </div>
+                ) : (
+                  <span className="kb-sb-meta">No bowler assigned yet</span>
+                )}
+                {requiredRuns !== null && requiredRuns > 0 ? (
+                  <span className="kb-sb-meta">
+                    Need <FlashValue value={requiredRuns} /> run{requiredRuns === 1 ? '' : 's'}
+                  </span>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
+        ) : null}
 
         <div className="kb-sb-this-over" role="group" aria-label="Deliveries in current over">
           <span className="kb-sb-rate-label" style={{ marginRight: 'var(--space-1)' }}>

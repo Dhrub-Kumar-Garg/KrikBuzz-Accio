@@ -18,7 +18,8 @@ export interface CommentaryPanelProps {
 }
 
 export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
-  const { balls, summaries, tvDelaySeconds, isRewinding, snapshotLoaded, lastError } = useMatch();
+  const { balls, summaries, tvDelaySeconds, isRewinding, lowDataMode, snapshotLoaded, lastError } =
+    useMatch();
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const [frozenMaxSeq, setFrozenMaxSeq] = useState<number | null>(null);
@@ -115,26 +116,28 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
         </div>
       ) : null}
 
-      {orderedSummaries.map((summary) => (
-        <article
-          key={`${String(summary.cycle)}:${String(summary.innings)}`}
-          className="kb-summary-block"
-          aria-label={`Innings ${String(summary.innings)} summary`}
-        >
-          <div className="kb-summary-title">
-            <span>Innings {summary.innings} Summary</span>
-            <Badge tone={summary.source === 'ai' ? 'live' : 'neutral'}>
-              {summary.source === 'ai' ? 'AI' : 'Template'}
-            </Badge>
-          </div>
-          <p style={{ fontSize: '13px', color: 'var(--ink)' }}>{summary.summary}</p>
-          <ul className="kb-summary-list">
-            {summary.highlights.map((highlight, idx) => (
-              <li key={`${String(summary.innings)}-h-${String(idx)}`}>{highlight}</li>
-            ))}
-          </ul>
-        </article>
-      ))}
+      {!lowDataMode
+        ? orderedSummaries.map((summary) => (
+            <article
+              key={`${String(summary.cycle)}:${String(summary.innings)}`}
+              className="kb-summary-block"
+              aria-label={`Innings ${String(summary.innings)} summary`}
+            >
+              <div className="kb-summary-title">
+                <span>Innings {summary.innings} Summary</span>
+                <Badge tone={summary.source === 'ai' ? 'live' : 'neutral'}>
+                  {summary.source === 'ai' ? 'AI' : 'Template'}
+                </Badge>
+              </div>
+              <p style={{ fontSize: '13px', color: 'var(--ink)' }}>{summary.summary}</p>
+              <ul className="kb-summary-list">
+                {summary.highlights.map((highlight, idx) => (
+                  <li key={`${String(summary.innings)}-h-${String(idx)}`}>{highlight}</li>
+                ))}
+              </ul>
+            </article>
+          ))
+        : null}
 
       {!snapshotLoaded && balls.length === 0 ? (
         <div
@@ -170,7 +173,7 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
 
             return (
               <Fragment key={ball.seq}>
-                {overEnd ? (
+                {!lowDataMode && overEnd ? (
                   <div
                     className="kb-over-rule"
                     role="separator"
@@ -208,21 +211,27 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
                     ariaLabel={formatBallOutcomeAriaLabel(ball)}
                   />
                   <div>
-                    <p className="kb-comm-text">{ball.commentary ?? formatBallSummaryLine(ball)}</p>
-                    <div className="kb-comm-meta">
-                      {ball.isWicket ? (
-                        <strong style={{ color: 'var(--red-text)' }}>
-                          WICKET · {ball.dismissedBatter ?? ball.batter}
-                        </strong>
-                      ) : null}
-                      <span>
-                        {ball.batter} / {ball.bowler}
-                      </span>
-                      <span>
-                        {ball.scoreboard.runs}/{ball.scoreboard.wickets}
-                      </span>
-                      <span>#{ball.seq}</span>
-                    </div>
+                    <p className="kb-comm-text">
+                      {lowDataMode
+                        ? formatBallSummaryLine(ball)
+                        : (ball.commentary ?? formatBallSummaryLine(ball))}
+                    </p>
+                    {!lowDataMode ? (
+                      <div className="kb-comm-meta">
+                        {ball.isWicket ? (
+                          <strong style={{ color: 'var(--red-text)' }}>
+                            WICKET · {ball.dismissedBatter ?? ball.batter}
+                          </strong>
+                        ) : null}
+                        <span>
+                          {ball.batter} / {ball.bowler}
+                        </span>
+                        <span>
+                          {ball.scoreboard.runs}/{ball.scoreboard.wickets}
+                        </span>
+                        <span>#{ball.seq}</span>
+                      </div>
+                    ) : null}
                   </div>
                 </article>
               </Fragment>
