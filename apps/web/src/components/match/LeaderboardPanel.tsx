@@ -3,6 +3,7 @@
 import { Badge, EmptyState, SectionHeader, Skeleton } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
+import { FriendsLeagueSection } from './FriendsLeagueSection';
 import { PanelStatusBanner } from './PanelStatusBanner';
 
 export function LeaderboardPanel() {
@@ -81,6 +82,8 @@ export function LeaderboardPanel() {
           </table>
         </div>
       )}
+
+      <FriendsLeagueSection />
     </section>
   );
 }

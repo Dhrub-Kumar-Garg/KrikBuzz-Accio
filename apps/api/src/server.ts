@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { PostgresAskDataProvider } from './ask/routes.js';
 import { PostgresUserRepository } from './auth/repository.js';
 import { PostgresChatRepository } from './chat/repository.js';
+import { PostgresLeagueRepository } from './leagues/repository.js';
 import {
   buildValidationContextFromRoster,
   CommentaryWorker,
@@ -48,6 +49,7 @@ function startServer(): void {
   const users = new PostgresUserRepository(pool);
   const matches = new PostgresMatchRepository(pool);
   const predictions = new PostgresPredictionRepository(pool);
+  const leagues = new PostgresLeagueRepository(pool);
   const chat = new PostgresChatRepository(pool);
   const askData = new PostgresAskDataProvider(pool);
   const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
@@ -141,6 +143,7 @@ function startServer(): void {
     },
     matches,
     predictions,
+    leagues,
     chat: {
       chat,
       eventBus,

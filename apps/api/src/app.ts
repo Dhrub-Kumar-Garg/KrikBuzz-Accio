@@ -12,6 +12,8 @@ import {
 import { createAskRouter, type AskRouterOptions } from './ask/routes.js';
 import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
 import { createChatRouter, type ChatRouterOptions } from './chat/routes.js';
+import type { LeagueRepository } from './leagues/repository.js';
+import { createLeaguesRouter } from './leagues/routes.js';
 import type { MatchRepository } from './matches/repository.js';
 import { createMatchesRouter } from './matches/routes.js';
 import type { PredictionRepository } from './predictions/repository.js';
@@ -30,6 +32,7 @@ export interface AppDependencies {
   auth?: AuthDependencies;
   matches?: MatchRepository;
   predictions?: PredictionRepository;
+  leagues?: LeagueRepository;
   chat?: Omit<ChatRouterOptions, 'auth'>;
   ask?: Omit<AskRouterOptions, 'auth'>;
   summaries?: InningsSummaryStore;
@@ -145,6 +148,16 @@ export function createApp(deps: AppDependencies): Express {
       '/api/matches',
       createPredictionsRouter({
         predictions: deps.predictions,
+        auth: deps.auth,
+      }),
+    );
+  }
+
+  if (deps.leagues && deps.auth) {
+    app.use(
+      '/api/matches',
+      createLeaguesRouter({
+        leagues: deps.leagues,
         auth: deps.auth,
       }),
     );
