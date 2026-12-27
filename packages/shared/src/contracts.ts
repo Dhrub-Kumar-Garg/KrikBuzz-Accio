@@ -133,6 +133,12 @@ export const authResponseSchema = z.object({
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
 
+/** [ADDITION] Response envelope for GET /api/auth/me (session check). */
+export const meResponseSchema = z.object({
+  user: publicUserSchema,
+});
+export type MeResponse = z.infer<typeof meResponseSchema>;
+
 // ---------------------------------------------------------------------------
 // 3. Scoreboard & Ball models (M2) + GET /api/matches
 // ---------------------------------------------------------------------------

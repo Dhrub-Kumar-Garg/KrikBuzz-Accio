@@ -6,6 +6,7 @@ import {
   healthResponseSchema,
   healthUnavailableResponseSchema,
 } from '@krikbuzz/shared';
+import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
 
 export type DependencyProbe = () => Promise<boolean>;
 
@@ -14,6 +15,7 @@ export interface AppDependencies {
   checkRedis: DependencyProbe;
   corsOrigins: readonly string[];
   bodyLimit: string;
+  auth?: AuthDependencies;
 }
 
 interface HttpBodyParserError {
@@ -89,6 +91,10 @@ export function createApp(deps: AppDependencies): Express {
       );
     })().catch(next);
   });
+
+  if (deps.auth) {
+    app.use('/api/auth', createAuthRouter(deps.auth));
+  }
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json(apiErrorResponseSchema.parse({ error: 'Not found' }));

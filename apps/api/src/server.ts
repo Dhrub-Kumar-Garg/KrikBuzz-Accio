@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createApp } from './app.js';
+import { PostgresUserRepository } from './auth/repository.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
 import { checkRedisConnection, createRedisClient } from './redis.js';
@@ -15,15 +16,24 @@ function startServer(): void {
   if (!env.REDIS_URL) {
     throw new Error('REDIS_URL is required to start the API server');
   }
+  if (!env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is required to start the API server');
+  }
 
   const pool = createPostgresPool(env.DATABASE_URL, env.HEALTH_CHECK_TIMEOUT_MS);
   const redis = createRedisClient(env.REDIS_URL, env.HEALTH_CHECK_TIMEOUT_MS);
+  const users = new PostgresUserRepository(pool);
 
   const app = createApp({
     checkPostgres: () => checkPostgresConnection(pool, env.HEALTH_CHECK_TIMEOUT_MS),
     checkRedis: () => checkRedisConnection(redis, env.HEALTH_CHECK_TIMEOUT_MS),
     corsOrigins: env.corsOrigins,
     bodyLimit: env.BODY_LIMIT,
+    auth: {
+      users,
+      jwtSecret: env.JWT_SECRET,
+      jwtExpiresIn: env.JWT_EXPIRES_IN,
+    },
   });
 
   const server = http.createServer(app);

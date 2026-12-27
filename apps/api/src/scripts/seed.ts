@@ -1,15 +1,7 @@
 import crypto from 'node:crypto';
-import { promisify } from 'node:util';
+import { hashPassword } from '../auth/password.js';
 import { createPostgresPool } from '../db.js';
 import { loadDotEnv, loadEnv } from '../env.js';
-
-const scryptAsync = promisify(crypto.scrypt);
-
-async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
-  return `scrypt$${salt}$${derived.toString('hex')}`;
-}
 
 async function runSeed(): Promise<void> {
   loadDotEnv();
