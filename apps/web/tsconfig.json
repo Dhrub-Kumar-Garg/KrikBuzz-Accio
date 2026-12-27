@@ -9,6 +9,9 @@
     "noEmit": true,
     "incremental": true,
     "allowJs": false,
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "plugins": [{ "name": "next" }]
   },
   "include": [
