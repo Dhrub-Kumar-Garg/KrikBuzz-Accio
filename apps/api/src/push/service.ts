@@ -1,5 +1,5 @@
 import type { Redis } from 'ioredis';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { PersistedBall } from '../simulator/engine.js';
 import type { PushRepository, PushSubscriptionRecord } from './repository.js';
 

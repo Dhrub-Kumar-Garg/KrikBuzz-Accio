@@ -1,12 +1,13 @@
 import { Pool } from 'pg';
 
 export function createPostgresPool(databaseUrl: string, timeoutMs: number): Pool {
+  const poolTimeoutMs = Math.max(timeoutMs, 10_000);
   return new Pool({
     connectionString: databaseUrl,
-    max: 10,
-    connectionTimeoutMillis: timeoutMs,
+    max: 20,
+    connectionTimeoutMillis: poolTimeoutMs,
     idleTimeoutMillis: 30000,
-    statement_timeout: timeoutMs,
+    statement_timeout: poolTimeoutMs,
   });
 }
 

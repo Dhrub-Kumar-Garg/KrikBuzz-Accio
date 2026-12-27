@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
 x-api-common: &api-common
   build:
     context: .
@@ -5,8 +11,16 @@ x-api-common: &api-common
   restart: unless-stopped
   env_file:
     - .env.prod
+  mem_limit: 512m
+  cpus: 0.75
+  logging: *default-logging
   expose:
     - '4000'
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
   healthcheck:
     test:
       [
@@ -23,6 +37,81 @@ x-api-common: &api-common
     - internal
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: krikbuzz-postgres
+    restart: unless-stopped
+    mem_limit: 768m
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-krikbuzz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-krikbuzz}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-krikbuzz} -d ${POSTGRES_DB:-krikbuzz}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - internal
+
+  postgres-backup:
+    image: postgres:16-alpine
+    container_name: krikbuzz-postgres-backup
+    profiles:
+      - backup
+    restart: 'no'
+    mem_limit: 256m
+    logging: *default-logging
+    environment:
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER:-krikbuzz}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-krikbuzz}
+      BACKUP_DIR: /backups
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    volumes:
+      - postgres_backups:/backups
+      - ./deploy/scripts/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+    entrypoint: ['/bin/sh', '/usr/local/bin/backup-postgres.sh']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: krikbuzz-redis
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - noeviction
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "${REDIS_PASSWORD}" ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
   api1:
     <<: *api-common
     container_name: krikbuzz-api-1
@@ -50,6 +139,9 @@ services:
         NEXT_PUBLIC_WS_URL: wss://${DOMAIN}/ws
     container_name: krikbuzz-web
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.75
+    logging: *default-logging
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -83,6 +175,8 @@ services:
     image: nginx:1.27-alpine
     container_name: krikbuzz-nginx
     restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
     environment:
       DOMAIN: ${DOMAIN}
       # Only substitute ${DOMAIN}; preserve NGINX runtime variables like $host and $http_upgrade.
@@ -108,11 +202,15 @@ services:
     image: certbot/certbot:v3.1.0
     profiles:
       - certbot
+    logging: *default-logging
     volumes:
       - certbot_webroot:/var/www/certbot
       - certbot_certs:/etc/letsencrypt
 
 volumes:
+  postgres_data:
+  postgres_backups:
+  redis_data:
   certbot_webroot:
   certbot_certs:
 
