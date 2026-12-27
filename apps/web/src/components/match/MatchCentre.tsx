@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Tabs, type TabItem } from '@/components/ui';
 import { TV_SYNC_DELAY_OPTIONS } from '@/lib/insightsHelpers';
+import { generateMatchNotes } from '@/lib/matchNotes';
 import { MatchProvider, useMatch } from '@/providers/MatchProvider';
 import { AskPanel } from './AskPanel';
 import { AuthBar } from './AuthBar';
@@ -12,6 +13,7 @@ import { CommentaryPanel } from './CommentaryPanel';
 import { KeepScreenOnToggle } from './KeepScreenOnToggle';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { MatchAnnouncer } from './MatchAnnouncer';
+import { MatchNotesPanel } from './MatchNotesPanel';
 import { MatchRewindBar } from './MatchRewindBar';
 import { MomentumPanel } from './MomentumPanel';
 import { PredictionsPanel } from './PredictionsPanel';
@@ -25,6 +27,7 @@ const LEFT_TABS: readonly TabItem[] = [
   { id: 'commentary', label: 'Commentary' },
   { id: 'scorecard', label: 'Scorecard' },
   { id: 'momentum', label: 'Momentum' },
+  { id: 'notes', label: 'Notes' },
 ];
 
 const RIGHT_TABS: readonly TabItem[] = [
@@ -37,6 +40,7 @@ const MOBILE_TABS: readonly TabItem[] = [
   { id: 'commentary', label: 'Commentary' },
   { id: 'scorecard', label: 'Scorecard' },
   { id: 'momentum', label: 'Momentum' },
+  { id: 'notes', label: 'Notes' },
   { id: 'predictions', label: 'Predictions' },
   { id: 'chat', label: 'Chat' },
   { id: 'ask', label: 'Ask' },
@@ -46,6 +50,7 @@ const MOBILE_TABS: readonly TabItem[] = [
 function MatchCentreWorkspace() {
   const {
     balls,
+    scorecard,
     chatMessages,
     leaderboard,
     awaySummary,
@@ -63,8 +68,14 @@ function MatchCentreWorkspace() {
   const [mobileTab, setMobileTab] = useState<string>('commentary');
   const [highlightSeq, setHighlightSeq] = useState<number | null>(null);
 
+  const matchNotes = useMemo(() => generateMatchNotes({ balls, scorecard }), [balls, scorecard]);
+
   const leftItems: readonly TabItem[] = LEFT_TABS.map((item) =>
-    item.id === 'commentary' && balls.length > 0 ? { ...item, count: balls.length } : item,
+    item.id === 'commentary' && balls.length > 0
+      ? { ...item, count: balls.length }
+      : item.id === 'notes' && matchNotes.length > 0
+        ? { ...item, count: matchNotes.length }
+        : item,
   );
   const rightItems: readonly TabItem[] = RIGHT_TABS.map((item) =>
     item.id === 'chat' && chatMessages.length > 0
@@ -76,18 +87,24 @@ function MatchCentreWorkspace() {
   const mobileItems: readonly TabItem[] = MOBILE_TABS.map((item) =>
     item.id === 'commentary' && balls.length > 0
       ? { ...item, count: balls.length }
-      : item.id === 'chat' && chatMessages.length > 0
-        ? { ...item, count: chatMessages.length }
-        : item.id === 'leaderboard' && leaderboard.length > 0
-          ? { ...item, count: leaderboard.length }
-          : item,
+      : item.id === 'notes' && matchNotes.length > 0
+        ? { ...item, count: matchNotes.length }
+        : item.id === 'chat' && chatMessages.length > 0
+          ? { ...item, count: chatMessages.length }
+          : item.id === 'leaderboard' && leaderboard.length > 0
+            ? { ...item, count: leaderboard.length }
+            : item,
   );
+
+  const handleJumpToBall = (seq: number): void => {
+    setLeftTab('commentary');
+    setMobileTab('commentary');
+    setHighlightSeq(seq);
+  };
 
   const handleJumpToMissed = (): void => {
     if (!awaySummary) return;
-    setLeftTab('commentary');
-    setMobileTab('commentary');
-    setHighlightSeq(awaySummary.firstMissedSeq);
+    handleJumpToBall(awaySummary.firstMissedSeq);
     dismissAwaySummary();
   };
 
@@ -234,6 +251,9 @@ function MatchCentreWorkspace() {
                   ) : null}
                   {leftTab === 'scorecard' ? <ScorecardPanel /> : null}
                   {leftTab === 'momentum' ? <MomentumPanel /> : null}
+                  {leftTab === 'notes' ? (
+                    <MatchNotesPanel notes={matchNotes} onJumpToBall={handleJumpToBall} />
+                  ) : null}
                 </div>
               </div>
 
@@ -255,6 +275,9 @@ function MatchCentreWorkspace() {
                   ) : null}
                   {mobileTab === 'scorecard' ? <ScorecardPanel /> : null}
                   {mobileTab === 'momentum' ? <MomentumPanel /> : null}
+                  {mobileTab === 'notes' ? (
+                    <MatchNotesPanel notes={matchNotes} onJumpToBall={handleJumpToBall} />
+                  ) : null}
                   {mobileTab === 'predictions' ? <PredictionsPanel /> : null}
                   {mobileTab === 'chat' ? <ChatPanel /> : null}
                   {mobileTab === 'ask' ? <AskPanel /> : null}

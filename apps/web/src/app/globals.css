@@ -2141,3 +2141,78 @@ a:hover {
 .kb-theme-toggle:hover {
   background-color: var(--surface-subtle);
 }
+
+/* Match Notes (flat hairline editorial list) */
+.kb-note-list {
+  list-style: none;
+  background-color: var(--surface);
+  border-top: var(--hairline);
+  border-bottom: var(--hairline);
+}
+
+.kb-note-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-bottom: var(--hairline);
+}
+
+.kb-note-item:last-child {
+  border-bottom: 0;
+}
+
+.kb-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.kb-note-headline {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.kb-note-detail {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.kb-note-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
+.kb-note-ball-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--ink-secondary);
+}
+
+.kb-note-seq-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--green-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
