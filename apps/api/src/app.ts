@@ -7,6 +7,7 @@ import {
   healthUnavailableResponseSchema,
 } from '@krikbuzz/shared';
 import type { Ball } from '@krikbuzz/shared';
+import { createAskRouter, type AskRouterOptions } from './ask/routes.js';
 import { createAuthRouter, type AuthDependencies } from './auth/routes.js';
 import { createChatRouter, type ChatRouterOptions } from './chat/routes.js';
 import type { MatchRepository } from './matches/repository.js';
@@ -25,6 +26,7 @@ export interface AppDependencies {
   matches?: MatchRepository;
   predictions?: PredictionRepository;
   chat?: Omit<ChatRouterOptions, 'auth'>;
+  ask?: Omit<AskRouterOptions, 'auth'>;
   simulateBall?: (matchId: string) => Promise<Ball>;
 }
 
@@ -134,6 +136,16 @@ export function createApp(deps: AppDependencies): Express {
       '/api/matches',
       createChatRouter({
         ...deps.chat,
+        auth: deps.auth,
+      }),
+    );
+  }
+
+  if (deps.ask && deps.auth) {
+    app.use(
+      '/api/matches',
+      createAskRouter({
+        ...deps.ask,
         auth: deps.auth,
       }),
     );

@@ -72,8 +72,9 @@ describe('BRIEF.md contract schemas', () => {
     expect(askRequestSchema.parse({ question: '  Who is top scorer? ' })).toEqual({
       question: 'Who is top scorer?',
     });
-    expect(askResponseSchema.parse({ answer: 'No data yet.' })).toEqual({
+    expect(askResponseSchema.parse({ answer: 'No data yet.', evidence: [] })).toEqual({
       answer: 'No data yet.',
+      evidence: [],
     });
   });
 

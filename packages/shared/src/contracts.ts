@@ -414,8 +414,38 @@ export type AskRequest = z.infer<typeof askRequestSchema>;
 /** BRIEF.md contract: POST /api/matches/:id/ask -> { "answer": "..." }. */
 export const askResponseSchema = z.object({
   answer: z.string().min(1),
+  /** [ADDITION] Supporting delivery sequence numbers (capped at 25). */
+  evidence: z.array(z.number().int().positive()).max(25),
 });
 export type AskResponse = z.infer<typeof askResponseSchema>;
+
+/** [ADDITION] Supported intents returned by the LLM intent classifier for Ask the Match. */
+export const askIntentNameSchema = z.enum([
+  'score',
+  'run_rate',
+  'target',
+  'top_scorer',
+  'batter_runs',
+  'bowler_wickets',
+  'best_bowler',
+  'last_wicket',
+  'boundaries',
+  'over_summary',
+  'current_batters',
+  'extras',
+  'partnership',
+  'unsupported',
+]);
+export type AskIntentName = z.infer<typeof askIntentNameSchema>;
+
+/** [ADDITION] Structured intent JSON returned by the LLM (never contains answer text). */
+export const askIntentSchema = z.object({
+  intent: askIntentNameSchema,
+  playerName: z.string().trim().min(1).max(100).nullable().optional(),
+  over: z.number().int().positive().nullable().optional(),
+  innings: inningsSchema.nullable().optional(),
+});
+export type AskIntent = z.infer<typeof askIntentSchema>;
 
 // ---------------------------------------------------------------------------
 // 8. POST /api/matches/:id/simulate (admin only)

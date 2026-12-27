@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createApp } from './app.js';
+import { PostgresAskDataProvider } from './ask/routes.js';
 import { PostgresUserRepository } from './auth/repository.js';
 import { PostgresChatRepository } from './chat/repository.js';
 import {
@@ -45,6 +46,7 @@ function startServer(): void {
   const matches = new PostgresMatchRepository(pool);
   const predictions = new PostgresPredictionRepository(pool);
   const chat = new PostgresChatRepository(pool);
+  const askData = new PostgresAskDataProvider(pool);
   const eventBus = new RedisMatchEventBus(redis, redisSubscriber);
   const rateLimiter = new RedisRateLimiter(createRedisEvalClient(redis));
   const llm = createLlmAdapterFromEnv(env);
@@ -103,6 +105,11 @@ function startServer(): void {
       llm,
       rateLimitMax: env.CHAT_RATE_LIMIT_MAX,
       rateLimitWindowSeconds: env.CHAT_RATE_LIMIT_WINDOW_SECONDS,
+    },
+    ask: {
+      data: askData,
+      rateLimiter,
+      llm,
     },
     simulateBall: async (matchId: string) => {
       const result = await advanceAndPublish(matchId);
