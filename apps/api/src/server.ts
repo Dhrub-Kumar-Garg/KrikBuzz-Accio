@@ -4,6 +4,9 @@ import { PostgresUserRepository } from './auth/repository.js';
 import { checkPostgresConnection, createPostgresPool } from './db.js';
 import { loadDotEnv, loadEnv } from './env.js';
 import { checkRedisConnection, createRedisClient } from './redis.js';
+import { advanceOneBall } from './simulator/engine.js';
+import { createRedisLockClient, RedisLeaderLock } from './simulator/redisLock.js';
+import { DEFAULT_LOCK_TTL_MS, SimulatorRunner } from './simulator/runner.js';
 import { attachWsEcho } from './ws.js';
 
 function startServer(): void {
@@ -39,19 +42,40 @@ function startServer(): void {
   const server = http.createServer(app);
   const wsEcho = attachWsEcho(server);
 
+  let simulator: SimulatorRunner | null = null;
+  if (env.ENABLE_SIMULATOR) {
+    const lockKey = `krikbuzz:sim:lock:${env.DEMO_MATCH_ID}`;
+    const lock = new RedisLeaderLock(createRedisLockClient(redis), lockKey, DEFAULT_LOCK_TTL_MS);
+    simulator = new SimulatorRunner({
+      matchId: env.DEMO_MATCH_ID,
+      intervalMs: env.SIMULATOR_INTERVAL_MS,
+      lock,
+      advance: (matchId, minGapMs) => advanceOneBall(pool, matchId, { minGapMs }),
+    });
+  }
+
   server.listen(env.PORT, env.HOST, () => {
     console.info(`Krikbuzz API listening on http://${env.HOST}:${String(env.PORT)}`);
+    if (simulator) {
+      simulator.start();
+      console.info(
+        `Ball simulator enabled for match "${env.DEMO_MATCH_ID}" every ${String(env.SIMULATOR_INTERVAL_MS)}ms`,
+      );
+    }
   });
 
   const shutdown = (signal: string): void => {
     console.info(`Received ${signal}, shutting down gracefully...`);
-    void wsEcho.close().finally(() => {
-      server.close(() => {
-        void Promise.allSettled([pool.end(), redis.quit()]).finally(() => {
-          process.exit(0);
+    const stopSimulator = simulator ? simulator.stop() : Promise.resolve();
+    void stopSimulator
+      .then(() => wsEcho.close())
+      .finally(() => {
+        server.close(() => {
+          void Promise.allSettled([pool.end(), redis.quit()]).finally(() => {
+            process.exit(0);
+          });
         });
       });
-    });
   };
 
   process.on('SIGINT', () => {
