@@ -23,7 +23,7 @@ export default tseslint.config(
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
+          allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts', 'neon.ts'],
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -51,7 +51,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.mjs', 'vitest.config.ts'],
+    files: ['**/*.mjs', 'vitest.config.ts', 'neon.ts'],
     ...tseslint.configs.disableTypeChecked,
   },
   prettierConfig,

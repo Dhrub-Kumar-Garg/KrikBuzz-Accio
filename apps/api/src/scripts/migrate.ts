@@ -7,13 +7,14 @@ import { loadDotEnv, loadEnv } from '../env.js';
 async function runMigrations(): Promise<void> {
   loadDotEnv();
   const env = loadEnv();
-  if (!env.DATABASE_URL) {
-    throw new Error('DATABASE_URL is required to run migrations');
+  const migrationUrl = env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL;
+  if (!migrationUrl) {
+    throw new Error('DATABASE_URL_UNPOOLED or DATABASE_URL is required to run migrations');
   }
 
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const migrationsDir = path.resolve(currentDir, '../../migrations');
-  const pool = createPostgresPool(env.DATABASE_URL, 10000);
+  const pool = createPostgresPool(migrationUrl, 10000);
 
   try {
     await pool.query(`

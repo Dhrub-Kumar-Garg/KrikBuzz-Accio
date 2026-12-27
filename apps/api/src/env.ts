@@ -19,6 +19,7 @@ const rawEnvSchema = z.object({
   BODY_LIMIT: z.string().trim().min(1).default('100kb'),
   HEALTH_CHECK_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(2000),
   DATABASE_URL: optionalNonEmptyString,
+  DATABASE_URL_UNPOOLED: optionalNonEmptyString,
   REDIS_URL: optionalNonEmptyString,
   JWT_SECRET: optionalNonEmptyString,
   JWT_EXPIRES_IN: z.string().trim().min(1).default('24h'),
@@ -51,6 +52,7 @@ export interface AppEnv {
   BODY_LIMIT: string;
   HEALTH_CHECK_TIMEOUT_MS: number;
   DATABASE_URL: string | undefined;
+  DATABASE_URL_UNPOOLED: string | undefined;
   REDIS_URL: string | undefined;
   JWT_SECRET: string | undefined;
   JWT_EXPIRES_IN: string;
@@ -69,16 +71,19 @@ export interface AppEnv {
   LLM_TIMEOUT_MS: number;
 }
 
-/** Loads the nearest `.env` file (workspace root or cwd) without overriding existing env vars. */
+/**
+ * Loads `.env.local` then `.env` from cwd or workspace root without overriding
+ * existing process env vars (so `.env.local` wins over `.env`, and shell env wins over both).
+ */
 export function loadDotEnv(): void {
-  const candidates = [
-    path.resolve(process.cwd(), '.env'),
-    path.resolve(process.cwd(), '../../.env'),
-  ];
-  for (const envPath of candidates) {
-    if (fs.existsSync(envPath)) {
-      dotenv.config({ path: envPath, override: false });
-      return;
+  const dirs = [process.cwd(), path.resolve(process.cwd(), '../..')];
+  const fileNames = ['.env.local', '.env'];
+  for (const dir of dirs) {
+    for (const fileName of fileNames) {
+      const envPath = path.resolve(dir, fileName);
+      if (fs.existsSync(envPath)) {
+        dotenv.config({ path: envPath, override: false });
+      }
     }
   }
 }
@@ -142,6 +147,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     BODY_LIMIT: data.BODY_LIMIT,
     HEALTH_CHECK_TIMEOUT_MS: data.HEALTH_CHECK_TIMEOUT_MS,
     DATABASE_URL: data.DATABASE_URL,
+    DATABASE_URL_UNPOOLED: data.DATABASE_URL_UNPOOLED,
     REDIS_URL: data.REDIS_URL,
     JWT_SECRET: data.JWT_SECRET,
     JWT_EXPIRES_IN: data.JWT_EXPIRES_IN,
