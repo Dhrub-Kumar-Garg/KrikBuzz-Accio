@@ -21,9 +21,12 @@ import {
 } from '@/lib/matchFormat';
 import { readVoiceLangPreference, writeVoiceLangPreference } from '@/lib/preferences';
 import {
+  getAvailableVoices,
   isSpeechSynthesisSupported,
+  selectBestVoice,
   speakText,
   stopSpeaking,
+  subscribeToVoicesChanged,
   VOICE_LANGUAGE_OPTIONS,
   type VoiceLanguageCode,
 } from '@/lib/speech';
@@ -60,6 +63,8 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceLang, setVoiceLang] = useState<VoiceLanguageCode>('en-IN');
   const [speakingSeq, setSpeakingSeq] = useState<number | null>(null);
+  const [voicesLoaded, setVoicesLoaded] = useState(false);
+  const [hindiVoiceAvailable, setHindiVoiceAvailable] = useState(true);
 
   const endOfOverBySeq = useMemo(() => computeEndOfOverSummaries(balls), [balls]);
   const feedView = useMemo(
@@ -72,7 +77,17 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
   useEffect(() => {
     setTtsSupported(isSpeechSynthesisSupported());
     setVoiceLang(readVoiceLangPreference());
+    const refreshVoices = (): void => {
+      const voices = getAvailableVoices();
+      if (voices.length > 0) {
+        setVoicesLoaded(true);
+        setHindiVoiceAvailable(selectBestVoice(voices, 'hi-IN') !== null);
+      }
+    };
+    refreshVoices();
+    const unsubscribe = subscribeToVoicesChanged(refreshVoices);
     return () => {
+      unsubscribe();
       if (pendingVoiceTimerRef.current !== null) {
         window.clearTimeout(pendingVoiceTimerRef.current);
         pendingVoiceTimerRef.current = null;
@@ -99,6 +114,7 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
   useEffect(() => {
     const { nextState, action } = evaluateCommentaryVoiceStep(voiceTrackerRef.current, {
       voiceEnabled,
+      voiceLang,
       lowDataMode,
       snapshotLoaded,
       connectionState,
@@ -148,6 +164,7 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
         voiceTrackerRef.current,
         ballsRef.current,
         targetSeq,
+        voiceLang,
       );
       voiceTrackerRef.current = resolved.nextState;
       if (resolved.action.type === 'speak') {
@@ -202,8 +219,10 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
     // Speak immediately inside the click gesture so mobile browsers unlock speechSynthesis.
     const introSeq = latestBall?.seq ?? 0;
     const introText = latestBall
-      ? buildSpokenCommentaryText(latestBall)
-      : 'Voice commentary enabled.';
+      ? buildSpokenCommentaryText(latestBall, voiceLang)
+      : voiceLang === 'hi-IN'
+        ? 'हिंदी वॉइस कमेंट्री चालू है।'
+        : 'Voice commentary enabled.';
     setSpeakingSeq(introSeq);
     const started = speakText(
       introText,
@@ -346,10 +365,37 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
                   onChange={(event) => {
                     const nextLang: VoiceLanguageCode =
                       event.target.value === 'hi-IN' ? 'hi-IN' : 'en-IN';
+                    if (pendingVoiceTimerRef.current !== null) {
+                      window.clearTimeout(pendingVoiceTimerRef.current);
+                      pendingVoiceTimerRef.current = null;
+                    }
                     stopSpeaking();
-                    setSpeakingSeq(null);
                     setVoiceLang(nextLang);
                     writeVoiceLangPreference(nextLang);
+                    const latestBall = balls.length > 0 ? balls[balls.length - 1] : undefined;
+                    voiceTrackerRef.current = markBallSeenForVoice(
+                      voiceTrackerRef.current,
+                      balls,
+                      match?.cycle ?? null,
+                    );
+                    const sampleSeq = latestBall?.seq ?? 0;
+                    const sampleText = latestBall
+                      ? buildSpokenCommentaryText(latestBall, nextLang)
+                      : nextLang === 'hi-IN'
+                        ? 'हिंदी वॉइस कमेंट्री चालू है।'
+                        : 'Voice commentary enabled.';
+                    setSpeakingSeq(sampleSeq);
+                    const started = speakText(
+                      sampleText,
+                      nextLang,
+                      () => {
+                        setSpeakingSeq((prev) => (prev === sampleSeq ? null : prev));
+                      },
+                      { rate: COMMENTARY_VOICE_RATE },
+                    );
+                    if (!started) {
+                      setSpeakingSeq(null);
+                    }
                   }}
                 >
                   {VOICE_LANGUAGE_OPTIONS.map((option) => (
@@ -375,6 +421,17 @@ export function CommentaryPanel({ highlightSeq = null }: CommentaryPanelProps) {
             <span className="kb-section-meta">Waiting for next live ball</span>
           ) : null}
         </div>
+      ) : null}
+      {!lowDataMode &&
+      ttsSupported &&
+      voiceEnabled &&
+      voiceLang === 'hi-IN' &&
+      voicesLoaded &&
+      !hindiVoiceAvailable ? (
+        <p className="kb-chat-inline-err" role="status">
+          No Hindi voice found in this browser. Try Google Chrome or install a Hindi speech voice on
+          your device.
+        </p>
       ) : null}
       <PanelStatusBanner panelError={!snapshotLoaded && lastError ? lastError : null} />
 

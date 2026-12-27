@@ -100,9 +100,59 @@ describe('commentary voice preferences and text', () => {
       ),
     ).toBe('Wicket. Timber!');
   });
+
+  it('builds grounded Devanagari Hindi commentary from ball data', () => {
+    expect(buildSpokenCommentaryText(makeBall({ seq: 1, runsOffBat: 4 }), 'hi-IN')).toContain(
+      'चौका!',
+    );
+    expect(buildSpokenCommentaryText(makeBall({ seq: 2, runsOffBat: 6 }), 'hi-IN')).toContain(
+      'छक्का!',
+    );
+    expect(
+      buildSpokenCommentaryText(
+        makeBall({
+          seq: 3,
+          isWicket: true,
+          wicketType: 'bowled',
+          scoreboard: {
+            innings: 1,
+            runs: 42,
+            wickets: 2,
+            legalBalls: 18,
+            overs: '3.0',
+            runRate: 14,
+            target: null,
+          },
+        }),
+        'hi-IN',
+      ),
+    ).toContain('विकेट!');
+    expect(
+      buildSpokenCommentaryText(
+        makeBall({ seq: 4, extraType: 'wide', extras: 1, totalRuns: 1, legalBall: false }),
+        'hi-IN',
+      ),
+    ).toContain('वाइड गेंद');
+  });
 });
 
 describe('commentary voice trigger state machine', () => {
+  it('speaks Hindi commentary immediately without waiting for English AI patch', () => {
+    const start = markBallSeenForVoice(
+      createInitialCommentaryVoiceState(),
+      [makeBall({ seq: 10, commentary: 'Initial.' })],
+      1,
+    );
+    const b11 = makeBall({ seq: 11, runsOffBat: 6, commentary: null });
+    const result = evaluateCommentaryVoiceStep(
+      start,
+      baseCtx({ voiceLang: 'hi-IN', balls: [b11] }),
+    );
+    expect(result.action.type).toBe('speak');
+    if (result.action.type === 'speak') {
+      expect(result.action.text).toContain('छक्का!');
+    }
+  });
   it('stays silent on first load, then waits for AI commentary patch and speaks once', () => {
     const b10 = makeBall({ seq: 10, commentary: 'Good length dot.' });
     const init = evaluateCommentaryVoiceStep(

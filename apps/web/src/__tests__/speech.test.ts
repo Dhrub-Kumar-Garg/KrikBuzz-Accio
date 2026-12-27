@@ -5,6 +5,7 @@ import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
   mapSpeechErrorToMessage,
+  selectBestVoice,
   VOICE_LANGUAGE_OPTIONS,
   type SpeechRecognitionCtor,
 } from '../lib/speech';
@@ -51,5 +52,17 @@ describe('Web Speech helpers', () => {
     expect(mapSpeechErrorToMessage('audio-capture')).toContain('No microphone detected');
     expect(mapSpeechErrorToMessage('network')).toContain('network');
     expect(mapSpeechErrorToMessage('aborted')).toBeNull();
+  });
+
+  it('selects matching Hindi voice, prefers Google हिन्दी, and returns null when missing', () => {
+    const voices = [
+      { name: 'Google Deutsch', lang: 'de-DE', default: true },
+      { name: 'Microsoft Swara', lang: 'hi-IN' },
+      { name: 'Google हिन्दी', lang: 'hi-IN' },
+      { name: 'Google UK English Female', lang: 'en-GB' },
+    ];
+    expect(selectBestVoice(voices, 'hi-IN')?.name).toBe('Google हिन्दी');
+    expect(selectBestVoice(voices, 'en-IN')?.name).toBe('Google UK English Female');
+    expect(selectBestVoice([{ name: 'Google Deutsch', lang: 'de-DE' }], 'hi-IN')).toBeNull();
   });
 });

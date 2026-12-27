@@ -48,10 +48,29 @@ export interface SpeechRecognitionLike {
 
 export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
+export interface SpeechVoiceLike {
+  name: string;
+  lang: string;
+  default?: boolean;
+  localService?: boolean;
+}
+
+interface SpeechSynthesisLike {
+  speak: SpeechSynthesis['speak'];
+  cancel: SpeechSynthesis['cancel'];
+  resume?: SpeechSynthesis['resume'];
+  getVoices?: () => SpeechSynthesisVoice[];
+  speaking?: boolean;
+  pending?: boolean;
+  paused?: boolean;
+  addEventListener?: SpeechSynthesis['addEventListener'];
+  removeEventListener?: SpeechSynthesis['removeEventListener'];
+}
+
 interface SpeechWindowLike {
   SpeechRecognition?: SpeechRecognitionCtor;
   webkitSpeechRecognition?: SpeechRecognitionCtor;
-  speechSynthesis?: Pick<SpeechSynthesis, 'speak' | 'cancel'>;
+  speechSynthesis?: SpeechSynthesisLike;
   SpeechSynthesisUtterance?: typeof SpeechSynthesisUtterance;
 }
 
@@ -124,6 +143,88 @@ export interface SpeakTextOptions {
   pitch?: number;
 }
 
+function normalizeLangTag(lang: string): string {
+  return lang.trim().toLowerCase().replaceAll('_', '-');
+}
+
+/**
+ * Selects the best matching browser TTS voice for `lang`.
+ * For Hindi (`hi-IN`), strictly matches `hi-IN` or `hi-*` and returns `null` if unavailable
+ * so callers can inform the user instead of silently using an unrelated default voice.
+ */
+export function selectBestVoice<T extends SpeechVoiceLike>(
+  voices: readonly T[],
+  lang: VoiceLanguageCode,
+): T | null {
+  if (voices.length === 0) {
+    return null;
+  }
+
+  const target = normalizeLangTag(lang);
+  const exact = voices.filter((voice) => normalizeLangTag(voice.lang) === target);
+  if (exact.length > 0) {
+    const preferred = exact.find((voice) => voice.name.toLowerCase().includes('google'));
+    return preferred ?? exact[0] ?? null;
+  }
+
+  const prefix = target.split('-')[0] ?? target;
+  if (prefix === 'hi') {
+    const hindiMatches = voices.filter((voice) => {
+      const normalized = normalizeLangTag(voice.lang);
+      const nameLower = voice.name.toLowerCase();
+      return (
+        normalized === 'hi' ||
+        normalized.startsWith('hi-') ||
+        nameLower.includes('hindi') ||
+        nameLower.includes('हिन्दी') ||
+        nameLower.includes('हिंदी')
+      );
+    });
+    if (hindiMatches.length === 0) {
+      return null;
+    }
+    const preferred = hindiMatches.find((voice) => voice.name.toLowerCase().includes('google'));
+    return preferred ?? hindiMatches[0] ?? null;
+  }
+
+  const enFallbacks = ['en-gb', 'en-us'];
+  for (const tag of enFallbacks) {
+    const match = voices.find((voice) => normalizeLangTag(voice.lang) === tag);
+    if (match) {
+      return match;
+    }
+  }
+  return voices.find((voice) => normalizeLangTag(voice.lang).startsWith('en-')) ?? null;
+}
+
+export function getAvailableVoices(
+  win: SpeechWindowLike | undefined = typeof window === 'undefined' ? undefined : window,
+): SpeechSynthesisVoice[] {
+  const getVoices = win?.speechSynthesis?.getVoices;
+  if (typeof getVoices !== 'function' || !win?.speechSynthesis) {
+    return [];
+  }
+  try {
+    return getVoices.call(win.speechSynthesis);
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeToVoicesChanged(onChange: () => void): () => void {
+  if (typeof window === 'undefined' || !isSpeechSynthesisSupported()) {
+    return () => undefined;
+  }
+  const synth = window.speechSynthesis;
+  if (typeof synth.addEventListener !== 'function') {
+    return () => undefined;
+  }
+  synth.addEventListener('voiceschanged', onChange);
+  return () => {
+    synth.removeEventListener('voiceschanged', onChange);
+  };
+}
+
 export function speakText(
   text: string,
   lang: VoiceLanguageCode,
@@ -133,9 +234,21 @@ export function speakText(
   if (typeof window === 'undefined' || !isSpeechSynthesisSupported()) {
     return false;
   }
-  window.speechSynthesis.cancel();
+  const synth = window.speechSynthesis;
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+  }
+  if (synth.paused && typeof synth.resume === 'function') {
+    synth.resume();
+  }
   const utterance = new window.SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
+  const matchedVoice = selectBestVoice(getAvailableVoices(), lang);
+  if (matchedVoice) {
+    utterance.voice = matchedVoice;
+    utterance.lang = matchedVoice.lang;
+  } else {
+    utterance.lang = lang;
+  }
   if (options?.rate !== undefined) {
     utterance.rate = options.rate;
   }
@@ -148,7 +261,7 @@ export function speakText(
   utterance.onerror = () => {
     onEnd?.();
   };
-  window.speechSynthesis.speak(utterance);
+  synth.speak(utterance);
   return true;
 }
 

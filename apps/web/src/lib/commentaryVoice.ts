@@ -1,6 +1,7 @@
 import type { Ball } from '@krikbuzz/shared';
 import type { ConnectionState } from '../components/ui/Badge';
 import { formatBallSummaryLine } from './matchFormat';
+import type { VoiceLanguageCode } from './speech';
 
 export const COMMENTARY_VOICE_WAIT_MS = 1800;
 export const COMMENTARY_VOICE_RATE = 1.05;
@@ -16,6 +17,7 @@ export interface CommentaryVoiceTrackerState {
 
 export interface CommentaryVoiceEvalContext {
   voiceEnabled: boolean;
+  voiceLang?: VoiceLanguageCode;
   lowDataMode: boolean;
   snapshotLoaded: boolean;
   connectionState: ConnectionState;
@@ -40,7 +42,71 @@ export function createInitialCommentaryVoiceState(): CommentaryVoiceTrackerState
   };
 }
 
-export function buildSpokenCommentaryText(ball: Ball): string {
+function formatHindiWicketType(wicketType: Ball['wicketType']): string {
+  switch (wicketType) {
+    case 'bowled':
+      return 'बोल्ड';
+    case 'caught':
+      return 'कैच आउट';
+    case 'lbw':
+      return 'एलबीडब्ल्यू';
+    case 'run_out':
+      return 'रन आउट';
+    case 'stumped':
+      return 'स्टंप आउट';
+    default:
+      return 'आउट';
+  }
+}
+
+function buildHindiCommentaryText(ball: Ball): string {
+  if (ball.isWicket) {
+    const outBatter = ball.dismissedBatter ?? ball.batter;
+    const mode = formatHindiWicketType(ball.wicketType);
+    return `विकेट! ${outBatter} ${mode}। गेंदबाज ${ball.bowler}। स्कोर ${String(ball.scoreboard.runs)} पर ${String(ball.scoreboard.wickets)} विकेट।`;
+  }
+
+  if (ball.extraType === 'wide') {
+    const extraLabel = ball.totalRuns > 1 ? `${String(ball.totalRuns)} अतिरिक्त रन` : '1 अतिरिक्त रन';
+    return `वाइड गेंद। ${extraLabel}।`;
+  }
+
+  if (ball.extraType === 'noball') {
+    const shot = ball.runsOffBat === 6 ? ' छक्का!' : ball.runsOffBat === 4 ? ' चौका!' : '';
+    return `नो बॉल!${shot} ${String(ball.totalRuns)} रन मिले।`;
+  }
+
+  if (ball.extraType === 'bye') {
+    return `बाई के ${String(ball.extras)} रन।`;
+  }
+
+  if (ball.extraType === 'legbye') {
+    return `लेग बाई के ${String(ball.extras)} रन।`;
+  }
+
+  if (ball.runsOffBat === 6) {
+    return `छक्का! ${ball.batter} ने ${ball.bowler} की गेंद पर शानदार छक्का लगाया।`;
+  }
+
+  if (ball.runsOffBat === 4) {
+    return `चौका! ${ball.batter} के बल्ले से बेहतरीन चौका।`;
+  }
+
+  if (ball.runsOffBat === 0) {
+    return `डॉट बॉल। ${ball.bowler} की अच्छी गेंद, ${ball.batter} को कोई रन नहीं।`;
+  }
+
+  if (ball.runsOffBat === 1) {
+    return `${ball.batter} ने 1 रन लिया।`;
+  }
+
+  return `${ball.batter} ने ${String(ball.runsOffBat)} रन लिए।`;
+}
+
+export function buildSpokenCommentaryText(ball: Ball, lang: VoiceLanguageCode = 'en-IN'): string {
+  if (lang === 'hi-IN') {
+    return buildHindiCommentaryText(ball);
+  }
   const line = ball.commentary?.trim();
   const baseText = line && line.length > 0 ? line : formatBallSummaryLine(ball);
   if (ball.isWicket) {
@@ -93,13 +159,14 @@ export function markBallSeenForVoice(
  * State machine for spoken live commentary:
  * - Never speaks on initial load, reconnect replay, away capture, rewind, or low-data mode.
  * - With TV sync, pass the delayed `balls` view so each line is read as it appears.
- * - If a live ball arrives without AI commentary yet, returns `{ type: 'wait', seq }`
- *   so the UI can wait briefly for the commentary patch before reading the fallback line.
+ * - In English, waits briefly if AI commentary hasn't arrived yet.
+ * - In Hindi, speaks grounded Devanagari commentary immediately from the ball data.
  */
 export function evaluateCommentaryVoiceStep(
   prev: CommentaryVoiceTrackerState,
   ctx: CommentaryVoiceEvalContext,
 ): { nextState: CommentaryVoiceTrackerState; action: CommentaryVoiceAction } {
+  const voiceLang: VoiceLanguageCode = ctx.voiceLang ?? 'en-IN';
   const latestBall = ctx.balls.length > 0 ? ctx.balls[ctx.balls.length - 1] : undefined;
   const maxSeq = latestBall?.seq ?? prev.seenSeq;
 
@@ -154,8 +221,8 @@ export function evaluateCommentaryVoiceStep(
   if (
     prev.pendingSeq === latestBall.seq &&
     !prev.spokenSeqs.has(latestBall.seq) &&
-    latestBall.commentary !== null &&
-    latestBall.commentary.trim().length > 0
+    (voiceLang === 'hi-IN' ||
+      (latestBall.commentary !== null && latestBall.commentary.trim().length > 0))
   ) {
     return {
       nextState: {
@@ -167,7 +234,7 @@ export function evaluateCommentaryVoiceStep(
       action: {
         type: 'speak',
         seq: latestBall.seq,
-        text: buildSpokenCommentaryText(latestBall),
+        text: buildSpokenCommentaryText(latestBall, voiceLang),
       },
     };
   }
@@ -200,7 +267,9 @@ export function evaluateCommentaryVoiceStep(
     };
   }
 
-  const hasCommentary = latestBall.commentary !== null && latestBall.commentary.trim().length > 0;
+  const hasCommentary =
+    voiceLang === 'hi-IN' ||
+    (latestBall.commentary !== null && latestBall.commentary.trim().length > 0);
   if (hasCommentary) {
     return {
       nextState: {
@@ -213,7 +282,7 @@ export function evaluateCommentaryVoiceStep(
       action: {
         type: 'speak',
         seq: latestBall.seq,
-        text: buildSpokenCommentaryText(latestBall),
+        text: buildSpokenCommentaryText(latestBall, voiceLang),
       },
     };
   }
@@ -236,6 +305,7 @@ export function resolvePendingCommentaryVoice(
   prev: CommentaryVoiceTrackerState,
   balls: readonly Ball[],
   seq: number,
+  lang: VoiceLanguageCode = 'en-IN',
 ): { nextState: CommentaryVoiceTrackerState; action: CommentaryVoiceAction } {
   if (prev.pendingSeq !== seq || prev.spokenSeqs.has(seq)) {
     return { nextState: prev, action: { type: 'none' } };
@@ -256,7 +326,7 @@ export function resolvePendingCommentaryVoice(
     action: {
       type: 'speak',
       seq,
-      text: buildSpokenCommentaryText(ball),
+      text: buildSpokenCommentaryText(ball, lang),
     },
   };
 }
