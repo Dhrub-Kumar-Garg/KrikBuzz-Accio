@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, type SyntheticEvent } from 'react';
-import { Button, EmptyState, ErrorNotice, SectionHeader, Textarea } from '@/components/ui';
+import { Button, EmptyState, SectionHeader, Textarea } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { formatChatApiError } from '@/lib/panelHelpers';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
 
@@ -13,39 +14,40 @@ function formatShortTime(iso: string): string {
 }
 
 export function ChatPanel() {
-  const { match, chatMessages } = useMatch();
-  const { user, token, api } = useAuth();
+  const { match, chatMessages, upsertChatMessage } = useMatch();
+  const { user, token, api, openAuthDialog } = useAuth();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<{
+    code: '422' | '429' | 'other';
+    text: string;
+  } | null>(null);
 
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (!match) return;
     if (!user || !token) {
-      setError('Sign in to post in fan chat.');
+      openAuthDialog('login');
       return;
     }
     const trimmed = text.trim();
     if (trimmed.length === 0) return;
 
     setSending(true);
-    setError(null);
+    setInlineError(null);
     try {
-      await api.sendChatMessage(match.id, { text: trimmed }, { token });
+      const response = await api.sendChatMessage(match.id, { text: trimmed }, { token });
+      // Insert immediately and dedupe by id when the WebSocket echo arrives.
+      upsertChatMessage(response.message);
       setText('');
     } catch (err: unknown) {
+      // Strictly preserve the user's draft text on failure.
       if (err instanceof ApiError) {
-        if (err.status === 422) {
-          setError('Blocked by moderation.');
-        } else if (err.status === 429) {
-          const retry = err.retryAfterSeconds ? ` Retry in ${String(err.retryAfterSeconds)}s.` : '';
-          setError(`Rate limit reached (5 messages / 10s).${retry}`);
-        } else {
-          setError(err.message);
-        }
+        setInlineError(
+          formatChatApiError(err.status, err.message, err.details, err.retryAfterSeconds),
+        );
       } else {
-        setError('Unable to send message.');
+        setInlineError({ code: 'other', text: 'Unable to send message. Draft preserved.' });
       }
     } finally {
       setSending(false);
@@ -55,7 +57,7 @@ export function ChatPanel() {
   return (
     <section
       aria-label="Fan chat"
-      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
     >
       <SectionHeader title="Fan Chat" meta={`${String(chatMessages.length)} msgs`} />
 
@@ -65,9 +67,14 @@ export function ChatPanel() {
           description="Moderated fan chat appears here in real time."
         />
       ) : (
-        <div className="kb-chat-list" role="log" aria-live="polite" aria-label="Chat messages">
+        <div
+          className="kb-chat-list kb-chat-list--dense"
+          role="log"
+          aria-live="polite"
+          aria-label="Chat messages"
+        >
           {chatMessages.map((msg) => (
-            <div key={msg.id} className="kb-chat-item">
+            <div key={msg.id} className="kb-chat-item--dense">
               <div className="kb-chat-head">
                 <span className="kb-chat-author">{msg.userName}</span>
                 <span className="kb-chat-time">{formatShortTime(msg.createdAt)}</span>
@@ -94,12 +101,29 @@ export function ChatPanel() {
           onChange={(event) => {
             setText(event.target.value);
           }}
-          hint={`${String(text.length)}/280 · 5 messages per 10s`}
+          hint={`${String(text.length)}/280 · 5 msgs / 10s`}
         />
-        {error ? <ErrorNotice title="Chat notice" message={error} /> : null}
-        <Button type="submit" variant="primary" size="sm" loading={sending} disabled={!user}>
-          Send
-        </Button>
+        {inlineError ? (
+          <p className="kb-chat-inline-err" role="alert" data-error-code={inlineError.code}>
+            {inlineError.text}
+          </p>
+        ) : null}
+        {user ? (
+          <Button type="submit" variant="primary" size="sm" loading={sending}>
+            Send
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              openAuthDialog('login');
+            }}
+          >
+            Sign in to chat
+          </Button>
+        )}
       </form>
     </section>
   );

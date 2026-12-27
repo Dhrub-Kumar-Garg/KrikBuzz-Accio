@@ -21,6 +21,7 @@ import {
 } from '@/lib/authSession';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+export type AuthDialogMode = 'login' | 'signup';
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -28,6 +29,10 @@ export interface AuthContextValue {
   token: string | null;
   error: string | null;
   api: KrikbuzzApiClient;
+  authDialogOpen: boolean;
+  authDialogMode: AuthDialogMode;
+  openAuthDialog: (mode?: AuthDialogMode) => void;
+  closeAuthDialog: () => void;
   login: (payload: LoginRequest) => Promise<PublicUser>;
   signup: (payload: SignupRequest) => Promise<PublicUser>;
   logout: () => void;
@@ -45,6 +50,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authDialogMode, setAuthDialogMode] = useState<AuthDialogMode>('login');
 
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = token;
@@ -81,6 +88,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       controller.abort();
     };
   }, [refreshMe]);
+
+  const openAuthDialog = useCallback((mode: AuthDialogMode = 'login'): void => {
+    setAuthDialogMode(mode);
+    setAuthDialogOpen(true);
+  }, []);
+
+  const closeAuthDialog = useCallback((): void => {
+    setAuthDialogOpen(false);
+  }, []);
 
   const login = useCallback(
     async (payload: LoginRequest): Promise<PublicUser> => {
@@ -126,12 +142,30 @@ export function AuthProvider({ children }: AuthProviderProps) {
       token,
       error,
       api,
+      authDialogOpen,
+      authDialogMode,
+      openAuthDialog,
+      closeAuthDialog,
       login,
       signup,
       logout,
       refreshMe: () => refreshMe(),
     }),
-    [status, user, token, error, api, login, signup, logout, refreshMe],
+    [
+      status,
+      user,
+      token,
+      error,
+      api,
+      authDialogOpen,
+      authDialogMode,
+      openAuthDialog,
+      closeAuthDialog,
+      login,
+      signup,
+      logout,
+      refreshMe,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

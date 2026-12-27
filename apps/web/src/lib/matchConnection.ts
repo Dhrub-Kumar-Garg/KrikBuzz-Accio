@@ -226,6 +226,11 @@ export class MatchConnection {
     void this.connectFlow();
   }
 
+  injectAction(action: MatchAction): void {
+    if (this.stopped) return;
+    this.dispatch(action);
+  }
+
   stop(): void {
     this.stopped = true;
     this.clearReconnectTimer();

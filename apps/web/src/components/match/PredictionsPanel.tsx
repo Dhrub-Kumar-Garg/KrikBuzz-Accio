@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   PREDICTION_BUCKET_ORDER,
   type Innings,
@@ -8,8 +8,9 @@ import {
   type PredictionBucket,
   type PredictionDistributionResponse,
 } from '@krikbuzz/shared';
-import { Badge, Button, ErrorNotice, SectionHeader } from '@/components/ui';
+import { Button, ErrorNotice, SectionHeader } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { computeCyclePredictionPoints, derivePredictionDisplayStatus } from '@/lib/panelHelpers';
 import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
 
@@ -33,13 +34,14 @@ function computeNextPredictableOver(
 
 export function PredictionsPanel() {
   const { match, balls, lastOverScored } = useMatch();
-  const { user, token, api } = useAuth();
+  const { user, token, api, openAuthDialog } = useAuth();
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>('6-10');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [myPredictions, setMyPredictions] = useState<Prediction[]>([]);
   const [distribution, setDistribution] = useState<PredictionDistributionResponse | null>(null);
+  const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const hasBallInCurrentOver = useMemo(() => {
     if (!match) return false;
@@ -63,7 +65,11 @@ export function PredictionsPanel() {
     }
     try {
       const res = await api.getMyPredictions(match.id, { token });
-      setMyPredictions(res.predictions.filter((p) => p.cycle === match.cycle));
+      setMyPredictions(
+        res.predictions
+          .filter((p) => p.cycle === match.cycle)
+          .sort((a, b) => (a.innings !== b.innings ? b.innings - a.innings : b.over - a.over)),
+      );
     } catch {
       // Keep previous list on transient error.
     }
@@ -98,10 +104,31 @@ export function PredictionsPanel() {
     );
   }, [myPredictions, targetOver]);
 
+  const totalCyclePoints = useMemo(
+    () => computeCyclePredictionPoints(myPredictions),
+    [myPredictions],
+  );
+
+  const handleSegmentKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>): void => {
+    const count = PREDICTION_BUCKET_ORDER.length;
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIdx = (index + 1) % count;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIdx = (index - 1 + count) % count;
+    }
+    if (nextIdx === null) return;
+    const nextBucket = PREDICTION_BUCKET_ORDER[nextIdx];
+    if (!nextBucket) return;
+    event.preventDefault();
+    setSelectedBucket(nextBucket);
+    segmentRefs.current[nextIdx]?.focus();
+  };
+
   const handleSubmit = async (): Promise<void> => {
     if (!match || !targetOver) return;
     if (!user || !token) {
-      setError('Sign in to lock a prediction.');
+      openAuthDialog('login');
       return;
     }
     setSubmitting(true);
@@ -118,7 +145,7 @@ export function PredictionsPanel() {
         { token },
       );
       setNotice(
-        `Locked ${selectedBucket} for Innings ${String(targetOver.innings)}, Over ${String(targetOver.over)}.`,
+        `Saved ${selectedBucket} for Inn ${String(targetOver.innings)}, Over ${String(targetOver.over)}.`,
       );
       await loadMine();
     } catch (err: unknown) {
@@ -132,6 +159,12 @@ export function PredictionsPanel() {
     }
   };
 
+  const activePickStatus = existingForTarget
+    ? derivePredictionDisplayStatus(existingForTarget, balls)
+    : targetOver
+      ? 'open'
+      : 'locked';
+
   return (
     <section
       className="kb-panel"
@@ -140,58 +173,72 @@ export function PredictionsPanel() {
     >
       <SectionHeader
         title="Predictions"
-        meta={
-          targetOver
-            ? `Inn ${String(targetOver.innings)} · Over ${String(targetOver.over)}`
-            : 'Locked'
+        action={
+          <span className={`kb-pred-status kb-pred-status--${activePickStatus}`}>
+            {activePickStatus}
+          </span>
         }
       />
 
       {!targetOver ? (
-        <p style={{ fontSize: '13px', color: 'var(--ink-secondary)' }}>
+        <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
           All overs in this cycle are closed for prediction.
         </p>
       ) : (
         <>
-          <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
-            Predict total runs in Innings {targetOver.innings}, Over {targetOver.over}. Exact: 10
-            pts, adjacent: 3 pts.
-          </p>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              gap: 'var(--space-2)',
+            }}
+          >
+            <span className="font-mono" style={{ fontSize: '16px', fontWeight: 700 }}>
+              Inn {targetOver.innings} · Over {targetOver.over}
+            </span>
+            <span style={{ fontSize: '11px', color: 'var(--ink-secondary)' }}>
+              Exact 10 · Adjacent 3
+            </span>
+          </div>
 
-          <div className="kb-bucket-grid" role="group" aria-label="Prediction run buckets">
-            {PREDICTION_BUCKET_ORDER.map((bucket) => {
-              const active = (existingForTarget?.bucket ?? selectedBucket) === bucket;
+          <div
+            className="kb-segmented"
+            role="radiogroup"
+            aria-label={`Run bucket for innings ${String(targetOver.innings)} over ${String(targetOver.over)}`}
+          >
+            {PREDICTION_BUCKET_ORDER.map((bucket, idx) => {
+              const selected = (existingForTarget?.bucket ?? selectedBucket) === bucket;
               return (
-                <Button
+                <button
                   key={bucket}
-                  variant={active ? 'primary' : 'secondary'}
-                  size="sm"
+                  ref={(el) => {
+                    segmentRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  className="kb-segment"
+                  aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   disabled={existingForTarget !== null || submitting}
-                  aria-pressed={active}
                   onClick={() => {
                     setSelectedBucket(bucket);
                   }}
+                  onKeyDown={(event) => {
+                    handleSegmentKeyDown(idx, event);
+                  }}
                 >
                   {bucket}
-                </Button>
+                </button>
               );
             })}
           </div>
 
           {existingForTarget ? (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 'var(--space-2)',
-              }}
-            >
-              <span style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
-                Your pick: <strong className="font-mono">{existingForTarget.bucket}</strong>
-              </span>
-              <Badge tone="live">{existingForTarget.status}</Badge>
-            </div>
+            <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+              Your pick: <strong className="font-mono">{existingForTarget.bucket}</strong> (
+              {activePickStatus})
+            </p>
           ) : (
             <Button
               variant="primary"
@@ -201,7 +248,7 @@ export function PredictionsPanel() {
                 void handleSubmit();
               }}
             >
-              {user ? 'Lock prediction' : 'Sign in to predict'}
+              {user ? `Predict ${selectedBucket}` : 'Sign in to predict'}
             </Button>
           )}
         </>
@@ -215,33 +262,114 @@ export function PredictionsPanel() {
       {error ? <ErrorNotice title="Prediction error" message={error} /> : null}
 
       {distribution && distribution.total > 0 ? (
-        <div style={{ borderTop: 'var(--hairline)', paddingTop: 'var(--space-2)' }}>
-          <p className="kb-stat-label" style={{ marginBottom: 'var(--space-1)' }}>
-            Over {distribution.over} crowd picks ({distribution.total})
-          </p>
-          <div className="kb-bucket-grid">
-            {PREDICTION_BUCKET_ORDER.map((bucket) => (
-              <div key={bucket} className="font-mono" style={{ fontSize: '12px' }}>
-                {bucket}: <strong>{distribution.counts[bucket]}</strong>
-              </div>
-            ))}
+        <div
+          style={{
+            borderTop: 'var(--hairline)',
+            paddingTop: 'var(--space-2)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-1)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="kb-stat-label">
+              Over {distribution.over} picks ({distribution.total})
+            </span>
+            <span className="kb-pred-status kb-pred-status--locked">locked</span>
           </div>
+          {PREDICTION_BUCKET_ORDER.map((bucket) => {
+            const count = distribution.counts[bucket];
+            const pct = Math.round((count / distribution.total) * 100);
+            return (
+              <div key={bucket} className="kb-dist-row">
+                <span>{bucket}</span>
+                <div className="kb-dist-track" aria-hidden="true">
+                  <div className="kb-dist-fill" style={{ width: `${String(pct)}%` }} />
+                </div>
+                <span style={{ textAlign: 'right' }}>{count}</span>
+              </div>
+            );
+          })}
         </div>
       ) : null}
 
-      {lastOverScored ? (
-        <p
+      {user ? (
+        <div
           style={{
-            fontSize: '12px',
-            color: 'var(--ink-secondary)',
             borderTop: 'var(--hairline)',
             paddingTop: 'var(--space-2)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-2)',
           }}
         >
-          Last scored: Inn {lastOverScored.innings}, Over {lastOverScored.over} (
-          <span className="font-mono">{lastOverScored.totalRuns}</span> runs
-          {lastOverScored.actualBucket ? `, ${lastOverScored.actualBucket}` : ', void'})
-        </p>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <span className="kb-stat-label">Points history</span>
+            <span
+              className="font-mono"
+              style={{ fontSize: '12px', fontWeight: 700, color: 'var(--green-text)' }}
+            >
+              {totalCyclePoints} pts
+            </span>
+          </div>
+          {myPredictions.length === 0 ? (
+            <p style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+              No predictions submitted in this cycle yet.
+            </p>
+          ) : (
+            <div className="kb-table-wrap">
+              <table className="kb-table kb-table--compact">
+                <caption className="sr-only">Your prediction history for this cycle</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Inn.Ov</th>
+                    <th scope="col">Pick</th>
+                    <th scope="col">Actual</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" className="is-num">
+                      Pts
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {myPredictions.map((pred) => {
+                    const displayStatus = derivePredictionDisplayStatus(pred, balls);
+                    return (
+                      <tr key={pred.id}>
+                        <td className="font-mono">
+                          {pred.innings}.{pred.over}
+                        </td>
+                        <td className="font-mono">{pred.bucket}</td>
+                        <td className="font-mono">{pred.actualBucket ?? '—'}</td>
+                        <td>
+                          <span className={`kb-pred-status kb-pred-status--${displayStatus}`}>
+                            {displayStatus}
+                          </span>
+                        </td>
+                        <td
+                          className="is-num"
+                          style={{
+                            fontWeight: 700,
+                            color:
+                              pred.status === 'scored' && (pred.points ?? 0) > 0
+                                ? 'var(--green-text)'
+                                : undefined,
+                          }}
+                        >
+                          {pred.status === 'scored'
+                            ? `+${String(pred.points ?? 0)}`
+                            : pred.status === 'void'
+                              ? '0'
+                              : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       ) : null}
     </section>
   );

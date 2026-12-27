@@ -1,10 +1,12 @@
 'use client';
 
-import { EmptyState, SectionHeader } from '@/components/ui';
+import { Badge, EmptyState, SectionHeader } from '@/components/ui';
+import { useAuth } from '@/providers/AuthProvider';
 import { useMatch } from '@/providers/MatchProvider';
 
 export function LeaderboardPanel() {
   const { leaderboard } = useMatch();
+  const { user } = useAuth();
 
   return (
     <section
@@ -33,22 +35,35 @@ export function LeaderboardPanel() {
                   Exact
                 </th>
                 <th scope="col" className="is-num">
-                  Total
+                  Adj
+                </th>
+                <th scope="col" className="is-num">
+                  Tot
                 </th>
               </tr>
             </thead>
             <tbody>
-              {leaderboard.map((entry) => (
-                <tr key={entry.userId}>
-                  <td className="font-mono">{entry.rank}</td>
-                  <td style={{ fontWeight: 600 }}>{entry.name}</td>
-                  <td className="is-num" style={{ fontWeight: 700 }}>
-                    {entry.points}
-                  </td>
-                  <td className="is-num">{entry.exactHits}</td>
-                  <td className="is-num">{entry.totalPredictions}</td>
-                </tr>
-              ))}
+              {leaderboard.map((entry) => {
+                const isSelf = user?.id === entry.userId;
+                return (
+                  <tr
+                    key={entry.userId}
+                    className={isSelf ? 'kb-row-self' : undefined}
+                    aria-current={isSelf ? 'true' : undefined}
+                  >
+                    <td className="font-mono">{entry.rank}</td>
+                    <td style={{ fontWeight: isSelf ? 700 : 600 }}>
+                      <span>{entry.name}</span> {isSelf ? <Badge tone="live">You</Badge> : null}
+                    </td>
+                    <td className="is-num" style={{ fontWeight: 700 }}>
+                      {entry.points}
+                    </td>
+                    <td className="is-num">{entry.exactHits}</td>
+                    <td className="is-num">{entry.adjacentHits}</td>
+                    <td className="is-num">{entry.totalPredictions}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
