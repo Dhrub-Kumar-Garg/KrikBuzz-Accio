@@ -7,7 +7,7 @@ import { AuthProvider } from '@/providers/AuthProvider';
 import './globals.css';
 
 const THEME_INIT_SCRIPT =
-  "(function(){try{var t=localStorage.getItem('krikbuzz.theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.dataset.theme=t;}catch(e){}})();";
+  "(function(){try{var t=localStorage.getItem('krikbuzz.theme');document.documentElement.dataset.theme=t==='dark'?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}})();";
 
 const inter = Inter({
   subsets: ['latin'],

@@ -22,12 +22,6 @@ function readActiveTheme(): ThemeMode {
     } catch {
       // Ignore storage access errors in private mode.
     }
-    if (
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches
-    ) {
-      return 'dark';
-    }
   }
   return 'light';
 }
